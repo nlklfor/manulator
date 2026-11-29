@@ -93,11 +93,6 @@ export function ManuscriptCard({ entry, onDeleted, onEdit }: ManuscriptCardProps
       </Link>
       <div className="flex flex-col items-start gap-1 px-2.5 pb-2.5">
         <StatusBadge status={entry.status} className="mt-1.5" />
-        {entry.pipelineError && (
-          <p className="mt-1 line-clamp-2 text-xs text-mt-danger-fg" title={entry.pipelineError}>
-            Stopped: {entry.pipelineError}
-          </p>
-        )}
         <SharedByBadge username={entry.sharedByUsername} />
       </div>
 

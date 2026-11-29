@@ -8,7 +8,6 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRight,
-  CircleAlert,
   Download,
   Languages,
   PanelLeftClose,
@@ -16,7 +15,6 @@ import {
   ScanLine,
   Share2,
   SpellCheck,
-  Workflow,
 } from "lucide-react";
 import { Toast } from "@/components/ui/Toast";
 import { ShareDialog } from "@/features/sharing/components/ShareDialog";
@@ -42,8 +40,7 @@ import {
   type TranslationType,
 } from "@/features/workspace/api/translate-manuscript";
 import { summarizeManuscript } from "@/features/workspace/api/summarize-manuscript";
-import { hasTranscription } from "@/features/upload-manuscript/constants/status";
-import { isStepRunning } from "@/features/upload-manuscript/api/pipeline";
+import { hasTranscription, isStepRunning } from "@/features/upload-manuscript/constants/status";
 import { mergeProcessResult, toTranscriptionLines } from "../transcription";
 
 // The image takes this share of the width at first, and stays between MIN and MAX
@@ -63,7 +60,6 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
     updateEntryStatus,
     updateEntryTranscription,
     updateEntry,
-    runPipeline,
   } = useLibrary();
   const entry = libraryEntries.find((e) => e.id === manuscriptId);
 
@@ -226,18 +222,6 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
     if (translation) setIsTranslationOutdated(true);
   }
 
-  // Runs the full pipeline in the backend: transcribe, translate sentence by sentence,
-  // summarize. The library follows its progress and updates this page after each step.
-  function handleRunAll() {
-    if (!entry || isBusy) return;
-    resetTranslation();
-    resetCorrection();
-    setTranscribeError(null);
-    setSelectedN(null);
-    setActiveTab("transcription");
-    runPipeline(entry.id);
-  }
-
   // Runs the correction model on the transcription and shows its suggestions
   async function handleRunCorrection() {
     if (!entry || !isTranscribed || isBusy || isCorrectingRef.current) return;
@@ -320,7 +304,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   }
 
   const isTranscribed = entry ? hasTranscription(entry.status) : false;
-  // A step runs (started here, or by the pipeline after the upload): wait for it
+  // A step is running: wait for it
   const isBusy = entry ? isStepRunning(entry.status) : false;
   const showTranslating = isTranslating || entry?.status === "translating";
   const showSummarizing = isSummarizing || entry?.status === "summarizing";
@@ -426,24 +410,12 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
         </nav>
         <StatusBadge status={entry.status} />
 
-        {/* Runs transcription, sentence-by-sentence translation and summary one after another */}
-        <button
-          type="button"
-          onClick={handleRunAll}
-          disabled={isBusy}
-          title="Transcribe, translate sentence by sentence and summarize the page"
-          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-mt-md border border-mt-border-strong bg-mt-raised px-3.5 text-sm font-medium text-mt-text hover:bg-mt-hover disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <Workflow className="h-4 w-4" aria-hidden="true" />
-          {isTranscribed ? "Run all steps again" : "Run all steps"}
-        </button>
-
         {isTranscribed && (
           <button
             type="button"
             onClick={handleReTranscribe}
             disabled={isBusy}
-            className="inline-flex h-9 items-center gap-1.5 rounded-mt-md border border-mt-border-strong bg-mt-raised px-3.5 text-sm font-medium text-mt-text hover:bg-mt-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-mt-md border border-mt-border-strong bg-mt-raised px-3.5 text-sm font-medium text-mt-text hover:bg-mt-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             <ScanLine className="h-4 w-4" aria-hidden="true" />
             Re-transcribe
@@ -456,7 +428,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
           aria-disabled={!isTranscribed || isCorrecting}
           aria-describedby={!isTranscribed ? "correct-hint" : undefined}
           title={isTranscribed ? undefined : "Transcribe the manuscript first"}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-mt-md border border-mt-border-strong bg-mt-raised px-3.5 text-sm font-medium text-mt-text hover:bg-mt-hover aria-disabled:hover:bg-mt-raised ${
+          className={`${isTranscribed ? "" : "ml-auto "}inline-flex h-9 items-center gap-1.5 rounded-mt-md border border-mt-border-strong bg-mt-raised px-3.5 text-sm font-medium text-mt-text hover:bg-mt-hover aria-disabled:hover:bg-mt-raised ${
             isCorrecting
               ? "cursor-wait opacity-60"
               : !isTranscribed
@@ -522,18 +494,6 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
         </button>
       </header>
 
-      {entry.pipelineError && !isBusy && (
-        <div
-          role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-mt-border bg-mt-danger-bg px-4 py-2 text-sm text-mt-danger-fg"
-        >
-          <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            <strong className="font-semibold">The automatic pipeline stopped.</strong>{" "}
-            {entry.pipelineError} The finished steps are saved; you can run the next one by hand.
-          </span>
-        </div>
-      )}
       {isShareOpen && (
         <ShareDialog
           manuscriptId={entry.id}

@@ -25,6 +25,11 @@ export function hasTranscription(status: UploadStatus): boolean {
   ].includes(status);
 }
 
+// A step is running: the page waits for it before the next one starts
+export function isStepRunning(status: UploadStatus): boolean {
+  return ["transcribing", "translating", "summarizing"].includes(status);
+}
+
 export const FILTER_STATUSES: PageStatus[] = [
   "uploaded",
   "transcribing",

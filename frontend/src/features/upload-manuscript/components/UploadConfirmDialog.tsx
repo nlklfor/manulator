@@ -6,7 +6,6 @@
 // Fields the user already typed in are never overwritten, and the upload never has to wait.
 // "Classify again" asks once more; its answers then replace the fields it has a value for.
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { Workflow } from "lucide-react";
 import TextField from "@/features/auth/components/TextField";
 import type { UploadDetails } from "../api/uploadImage";
 import { classifyPage } from "../api/classifyPage";
@@ -20,8 +19,7 @@ import {
 
 interface UploadConfirmDialogProps {
   file: File;
-  // process = true: after the upload, also transcribe, translate and summarize the page
-  onConfirm: (details: UploadDetails, process: boolean) => void;
+  onConfirm: (details: UploadDetails) => void;
   onCancel: () => void;
 }
 
@@ -63,20 +61,14 @@ export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirm
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    // Which button was pressed: "Upload" or "Upload & process"
-    const submitter = (event.nativeEvent as globalThis.SubmitEvent).submitter;
-    const process = submitter?.getAttribute("value") === "process";
-    onConfirm(
-      {
-        title: String(form.get("title")).trim(),
-        documentType: classes.documentType.trim(),
-        century: classes.century.trim(),
-        script: classes.script.trim(),
-        language: classes.language.trim(),
-        region: classes.region.trim(),
-      },
-      process,
-    );
+    onConfirm({
+      title: String(form.get("title")).trim(),
+      documentType: classes.documentType.trim(),
+      century: classes.century.trim(),
+      script: classes.script.trim(),
+      language: classes.language.trim(),
+      region: classes.region.trim(),
+    });
   }
 
   return (
@@ -120,19 +112,9 @@ export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirm
           </button>
           <button
             type="submit"
-            value="upload"
-            className="rounded-mt-md border border-mt-border-strong bg-mt-raised px-4 py-2 text-sm font-medium text-mt-text hover:bg-mt-hover"
+            className="rounded-mt-md bg-mt-accent px-4 py-2 text-sm font-medium text-mt-accent-fg hover:bg-mt-accent-hover"
           >
             Upload
-          </button>
-          <button
-            type="submit"
-            value="process"
-            title="Upload, then transcribe, translate sentence by sentence and summarize the page"
-            className="inline-flex items-center gap-1.5 rounded-mt-md bg-mt-accent px-4 py-2 text-sm font-medium text-mt-accent-fg hover:bg-mt-accent-hover"
-          >
-            <Workflow className="h-4 w-4" aria-hidden="true" />
-            Upload & process
           </button>
         </div>
       </form>

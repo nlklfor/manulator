@@ -36,7 +36,6 @@ export interface LibraryEntry {
   sharedByUsername?: string | null; // set on copies received from another user
   translation?: SavedTranslation | null; // filled once the page is translated
   summary?: string | null; // filled once the translation is summarized
-  pipelineError?: string | null; // why the automatic pipeline stopped, if it did
 }
 
 // A translation as the backend saves it: how it was made and the translated parts
