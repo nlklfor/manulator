@@ -37,4 +37,4 @@ link that works for 24 hours. The copy appears in the other user's library with 
 
 ## Login and back to the link
 
-`src/proxy.ts` sends logged-out visitors to `/auth?next=<the page they wanted>`, and `useLoginForm` opens that page after login. `safeNextPath` only allows paths inside the app (starting with one `/`), so a link can't send people to another site.
+`src/proxy.ts` sends logged-out visitors to `/auth?next=<the page they wanted>`, and `useLoginForm` opens that page after login. `safeNextPath` resolves the value with `new URL` (the way a browser does: tabs and new lines removed, `\` read as `/`) and only accepts it if it stays on the app's own origin; anything else, like `//evil.com`, `/<tab>/evil.com` or a full URL, falls back to `/` (#247). Tests: `src/lib/auth/redirect.test.ts`, run with `npm test`.

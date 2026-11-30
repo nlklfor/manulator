@@ -20,6 +20,7 @@ jobs:
       - run: npm ci # install exact versions from package-lock.json
       - run: npm run lint # ESLint
       - run: npm run format:check # Prettier
+      - run: npm test # unit tests (Vitest)
       - run: npm run build # make sure the app compiles
   backend:
     runs-on: ubuntu-latest
