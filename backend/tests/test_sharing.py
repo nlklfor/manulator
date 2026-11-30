@@ -64,6 +64,21 @@ def test_copy_creates_independent_copy_with_overlay(fake_supabase):
     assert fake_supabase.files[page["overlay_path"]] == b"overlay bytes"
 
 
+def test_copy_keeps_the_classes(fake_supabase):
+    source = fake_supabase.tables["manuscripts"][0]
+    source.update(century="14th century", script="Cursiva", language="Latin")
+
+    new_id = sharing.copy_manuscript(MANUSCRIPT_ID, "user-1", "user-2")
+
+    [copy] = [m for m in fake_supabase.tables["manuscripts"] if m["id"] == new_id]
+    assert (copy["century"], copy["script"], copy["language"]) == (
+        "14th century",
+        "Cursiva",
+        "Latin",
+    )
+    assert copy["region"] is None  # unknown stays unknown
+
+
 def test_copy_survives_deleting_the_original(client, fake_supabase):
     transcribe(fake_supabase)
     new_id = sharing.copy_manuscript(MANUSCRIPT_ID, "user-1", "user-2")
