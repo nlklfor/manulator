@@ -14,7 +14,7 @@ import { SharedByBadge } from "@/features/sharing/components/SharedByBadge";
 interface ManuscriptCardProps {
   entry: LibraryEntry;
   onDeleted: (id: string, success: boolean, message: string) => void;
-  onEdit: (id: string, details: UploadDetails) => Promise<void>;
+  onEdit: (id: string, details: Partial<UploadDetails>) => Promise<void>;
 }
 
 export function ManuscriptCard({ entry, onDeleted, onEdit }: ManuscriptCardProps) {

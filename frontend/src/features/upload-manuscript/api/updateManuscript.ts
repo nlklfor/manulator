@@ -12,11 +12,11 @@ export interface UpdateResponse extends PageClasses {
   document_type: string;
 }
 
-// Changes the name, the document type and the classes of a manuscript.
-// Throws an ApiError when the backend refuses (e.g. 404 or 422).
+// Changes the name and/or the classes of a manuscript. Only the given fields are sent;
+// the others stay as they are. Throws an ApiError when the backend refuses (e.g. 404 or 422).
 export async function updateManuscript(
   manuscriptId: string,
-  details: UploadDetails,
+  details: Partial<UploadDetails>,
 ): Promise<UpdateResponse> {
   return apiFetch<UpdateResponse>(`${MANUSCRIPTS_ENDPOINT}/${encodeURIComponent(manuscriptId)}`, {
     method: "PATCH",

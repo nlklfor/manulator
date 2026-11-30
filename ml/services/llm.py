@@ -82,8 +82,12 @@ def read_answer(text: str, answer_type: type[BaseModel]):
     for name, values in allowed_values(answer_type).items():
         value = str(data.get(name) or "unknown").strip()
         if values and value not in values:
-            same = [v for v in values if v.lower() == value.lower()]  # e.g. "textualis"
-            fallback = "unknown" if "unknown" in values else "Other" if "Other" in values else values[0]
+            # e.g. "textualis", or "Swabia" for "Swabia (Southwest Germany, Switzerland, Alsace)"
+            same = [v for v in values
+                    if value.lower() in (v.lower(), v.split(" (")[0].lower())]
+            # A value outside the list (e.g. script "Insular") becomes "Other"; an empty
+            # answer stays "unknown" (see above)
+            fallback = "Other" if "Other" in values else "unknown" if "unknown" in values else values[0]
             value = same[0] if same else fallback
         fixed[name] = value
     return answer_type.model_validate(fixed)

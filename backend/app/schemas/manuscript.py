@@ -10,7 +10,7 @@ class PageClasses(BaseModel):
     century: str | None = None  # e.g. "13th century"
     script: str | None = None  # e.g. "Textualis"
     language: str | None = None  # e.g. "Latin"
-    region: str | None = None  # e.g. "Upper Rhine"
+    region: str | None = None  # e.g. "Switzerland"
 
 
 # document_type (from PageClasses) is always filled for a saved manuscript

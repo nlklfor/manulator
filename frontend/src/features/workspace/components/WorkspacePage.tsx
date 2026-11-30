@@ -54,13 +54,8 @@ interface WorkspacePageProps {
 
 export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   // The library lives in memory (LibraryContext), so we look the page up by id.
-  const {
-    libraryEntries,
-    isLoading,
-    updateEntryStatus,
-    updateEntryTranscription,
-    updateEntry,
-  } = useLibrary();
+  const { libraryEntries, isLoading, updateEntryStatus, updateEntryTranscription, updateEntry } =
+    useLibrary();
   const entry = libraryEntries.find((e) => e.id === manuscriptId);
 
   const transcription = entry?.transcription;

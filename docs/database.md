@@ -740,9 +740,11 @@ REVOKE ALL ON TABLE public.manuscripts FROM anon, authenticated;
 GRANT SELECT, DELETE ON TABLE public.manuscripts TO authenticated;
 GRANT INSERT (title, document_type), UPDATE (title, document_type) ON TABLE public.manuscripts TO authenticated;
 -- The backend (secret key) creates, lists, renames and deletes manuscripts for the logged in user.
--- Updating is limited to the two columns the edit form changes.
+-- Updating is limited to the columns the edit form changes: the title and the 5 classes.
+-- (century, script, language and region come from backend/sql/2026-11-20_manuscript_classes.sql;
+-- the update grant for them from backend/sql/2026-11-30_manuscript_classes_update.sql.)
 GRANT SELECT, INSERT, DELETE ON TABLE public.manuscripts TO service_role;
-GRANT UPDATE (title, document_type) ON TABLE public.manuscripts TO service_role;
+GRANT UPDATE (title, document_type, century, script, language, region) ON TABLE public.manuscripts TO service_role;
 
 -- Enables Row Level Security (RLS) so users only ever reach their own manuscripts
 ALTER TABLE public.manuscripts ENABLE ROW LEVEL SECURITY;

@@ -15,7 +15,7 @@ from tests.conftest import MANUSCRIPT_ID, OTHER_USERS_MANUSCRIPT_ID
 URL = "/api/upload-manuscripts"
 
 
-def upload(client, filename, data, content_type, title="Letter", doc_type="Religious"):
+def upload(client, filename, data, content_type, title="Letter", doc_type="Charter"):
     return client.post(
         URL,
         files={"file": (filename, data, content_type)},
@@ -33,7 +33,7 @@ def test_upload_saves_manuscript_and_file(client, fake_supabase):
     assert response.json()["id"] == manuscript["id"]  # used to delete it later
     assert manuscript["owner_id"] == "user-1"
     assert manuscript["title"] == "Letter"
-    assert manuscript["document_type"] == "Religious"
+    assert manuscript["document_type"] == "Charter"
     assert page["manuscript_id"] == manuscript["id"]  # file linked to manuscript
     assert page["file_name"] == "page.png"
     assert page["position"] == 1
@@ -190,14 +190,14 @@ def test_list_requires_login():
 def test_update_title_and_document_type(client, fake_supabase):
     response = client.patch(
         f"{URL}/{MANUSCRIPT_ID}",
-        json={"title": "  New name ", "document_type": "Legal"},
+        json={"title": "  New name ", "document_type": "register"},
     )
 
     assert response.status_code == 200
     assert response.json() == {
         "id": MANUSCRIPT_ID,
         "title": "New name",  # trimmed
-        "document_type": "Legal",
+        "document_type": "Register",  # saved as written in the list
         "century": None,
         "script": None,
         "language": None,
@@ -205,7 +205,7 @@ def test_update_title_and_document_type(client, fake_supabase):
     }
     saved = fake_supabase.tables["manuscripts"][0]
     assert saved["title"] == "New name"
-    assert saved["document_type"] == "Legal"
+    assert saved["document_type"] == "Register"
 
 
 def test_update_one_field_keeps_the_other(client, fake_supabase):
@@ -224,7 +224,7 @@ def test_update_one_field_keeps_the_other(client, fake_supabase):
         {"title": "   "},
         {"title": "x" * 201},
         {"document_type": ""},
-        {"document_type": "x" * 51},
+        {"document_type": "Sermon"},  # not in the list
     ],
 )
 def test_update_rejects_invalid_input(client, fake_supabase, body):
@@ -481,8 +481,46 @@ def test_update_classes(client, fake_supabase):
     assert saved["title"] == "Letter"  # unchanged
 
 
-def test_update_rejects_too_long_class(client, fake_supabase):
-    response = client.patch(f"{URL}/{MANUSCRIPT_ID}", json={"script": "x" * 101})
+def test_update_rejects_a_script_outside_the_list(client, fake_supabase):
+    response = client.patch(f"{URL}/{MANUSCRIPT_ID}", json={"script": "Cyrillic"})
+
+    assert response.status_code == 422
+
+
+def test_update_saves_fixed_class_as_listed(client, fake_supabase):
+    response = client.patch(
+        f"{URL}/{MANUSCRIPT_ID}",
+        json={
+            "language": "latin",
+            "region": "SWABIA (southwest germany, switzerland, alsace)",
+        },
+    )
+
+    assert response.status_code == 200
+    saved = fake_supabase.tables["manuscripts"][0]
+    assert saved["language"] == "Latin"
+    assert saved["region"] == "Swabia (Southwest Germany, Switzerland, Alsace)"
+
+
+def test_update_rejects_values_outside_the_fixed_lists(client, fake_supabase):
+    for change in (
+        {"century": "5th century"},
+        {"century": "XIII"},
+        {"language": "Klingon"},
+        {"region": "Upper Rhine"},
+        {"region": "Switzerland"},  # a country of today, not a medieval region
+    ):
+        response = client.patch(f"{URL}/{MANUSCRIPT_ID}", json=change)
+
+        assert response.status_code == 422, change
+
+
+def test_upload_rejects_a_region_outside_the_list(client, fake_supabase):
+    response = client.post(
+        URL,
+        files={"file": ("page.png", b"png bytes", "image/png")},
+        data={"title": "Letter", "document_type": "Charter", "region": "Atlantis"},
+    )
 
     assert response.status_code == 422
 

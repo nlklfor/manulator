@@ -28,7 +28,7 @@ export interface LibraryEntry {
   century?: string | null; // e.g. "13th century"
   script?: string | null; // e.g. "Textualis"
   language?: string | null; // e.g. "Latin"
-  region?: string | null; // e.g. "Upper Rhine"
+  region?: string | null; // e.g. "Switzerland"
   fileType: string;
   previewUrl: string;
   status: UploadStatus;

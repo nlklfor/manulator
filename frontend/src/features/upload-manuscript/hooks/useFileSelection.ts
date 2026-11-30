@@ -134,7 +134,7 @@ export function useFileSelection() {
 
   // Saves a new name, document type and classes, then shows them everywhere in the app.
   // Throws when the backend refuses, so the edit form can show an error.
-  const editManuscript = useCallback(async (id: string, details: UploadDetails) => {
+  const editManuscript = useCallback(async (id: string, details: Partial<UploadDetails>) => {
     const saved = await updateManuscript(id, details);
     setLibraryEntries((prev) =>
       prev.map((entry) =>

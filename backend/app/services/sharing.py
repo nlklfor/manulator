@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from postgrest import APIError
 from storage3.utils import StorageException
 
+from app.classes import CLASS_FIELDS
 from app.config import settings
 from app.schemas.auth import normalize_username
 from app.schemas.sharing import (
@@ -94,7 +95,7 @@ def copy_manuscript(source_id: str, owner_id: str, recipient_id: str) -> str:
         # The admin client ignores RLS, so the owner must be checked here
         source = (
             db.table("manuscripts")
-            .select("id, title, document_type")
+            .select("id, title, " + ", ".join(CLASS_FIELDS))
             .eq("id", source_id)
             .eq("owner_id", owner_id)
             .execute()
@@ -132,7 +133,8 @@ def copy_manuscript(source_id: str, owner_id: str, recipient_id: str) -> str:
                 {
                     "owner_id": recipient_id,
                     "title": source[0]["title"],
-                    "document_type": source[0]["document_type"],
+                    # all 5 classes (document type, century, script, ...)
+                    **{name: source[0].get(name) for name in CLASS_FIELDS},
                     "shared_by": owner_id,
                     "shared_at": now().isoformat(),
                 }

@@ -5,6 +5,7 @@ from fastapi import HTTPException, UploadFile
 from postgrest import APIError
 from storage3.utils import StorageException
 
+from app.classes import CLASS_FIELDS, CLASS_VALUES, REQUIRED_CLASSES
 from app.config import settings
 from app.schemas.manuscript import (
     ManuscriptResponse,
@@ -30,24 +31,36 @@ def check_title(title: str) -> str:
     return title
 
 
-def check_document_type(document_type: str) -> str:
-    document_type = document_type.strip()
-    if not 1 <= len(document_type) <= 50:
-        raise HTTPException(422, "Document type must be 1 to 50 characters.")
-    return document_type
+# Checks the classes and returns the values to save.
+# only_sent=True (editing): classes that are None are left out, so they stay as
+# they are.
+def check_classes(
+    classes: PageClasses, only_sent: bool = False
+) -> dict[str, str | None]:
+    values = {}
+    for name in CLASS_FIELDS:
+        value = getattr(classes, name)
+        if only_sent and value is None:
+            continue
+        values[name] = check_class(name, value)
+    return values
 
 
-# The classes of a page: document type is required (check_document_type),
-# century, script, language and region are optional.
-# Returns the trimmed text, or None when it is empty.
-CLASS_FIELDS = ("century", "script", "language", "region")
-
-
+# A class must be one of its values in app/classes.py (CLASS_VALUES).
+# Any capitalisation is accepted; the value is saved as written in the list.
+# Empty means unknown (None), except for the required classes.
 def check_class(name: str, value: str | None) -> str | None:
+    label = name.replace("_", " ").capitalize()  # "document_type" -> "Document type"
     value = (value or "").strip()
-    if len(value) > 100:
-        raise HTTPException(422, f"{name.capitalize()} must be at most 100 characters.")
-    return value or None
+    if not value:
+        if name in REQUIRED_CLASSES:
+            raise HTTPException(422, f"{label} is required.")
+        return None
+    allowed = CLASS_VALUES[name]
+    for option in allowed:
+        if option.lower() == value.lower():
+            return option
+    raise HTTPException(422, f"{label} must be one of: {', '.join(allowed)}.")
 
 
 # Uploads the file, then saves a manuscript row and its file row.
@@ -55,10 +68,7 @@ def save_upload(
     file: UploadFile, user_id: str, title: str, classes: PageClasses
 ) -> UploadResponse:
     title = check_title(title)
-    document_type = check_document_type(classes.document_type or "")
-    class_values = {
-        name: check_class(name, getattr(classes, name)) for name in CLASS_FIELDS
-    }
+    class_values = check_classes(classes)
 
     content_type = content_type_of(file.content_type, file.filename)
     if not is_supported(content_type):
@@ -105,7 +115,6 @@ def save_upload(
                 {
                     "owner_id": user_id,
                     "title": title,
-                    "document_type": document_type,
                     **class_values,
                 }
             )
@@ -137,7 +146,6 @@ def save_upload(
     return UploadResponse(
         id=manuscript["id"],
         title=title,
-        document_type=document_type,
         **class_values,
         filename=filename,
         content_type=content_type,
@@ -153,10 +161,7 @@ def list_manuscripts(user_id: str) -> list[ManuscriptResponse]:
         # The admin client ignores RLS, so the owner must be checked here
         manuscripts = (
             db.table("manuscripts")
-            .select(
-                "id, title, document_type, created_at, shared_by, "
-                "century, script, language, region"
-            )
+            .select("id, title, created_at, shared_by, " + ", ".join(CLASS_FIELDS))
             .eq("owner_id", user_id)
             .order("created_at", desc=True)
             .execute()
@@ -208,7 +213,6 @@ def list_manuscripts(user_id: str) -> list[ManuscriptResponse]:
         ManuscriptResponse(
             id=manuscript["id"],
             title=manuscript["title"],
-            document_type=manuscript["document_type"],
             **{name: manuscript.get(name) for name in CLASS_FIELDS},
             created_at=manuscript["created_at"],
             filename=file["file_name"],
@@ -235,11 +239,7 @@ def update_manuscript(
     changes = {}
     if update.title is not None:
         changes["title"] = check_title(update.title)
-    if update.document_type is not None:
-        changes["document_type"] = check_document_type(update.document_type)
-    for name in CLASS_FIELDS:
-        if getattr(update, name) is not None:
-            changes[name] = check_class(name, getattr(update, name))
+    changes.update(check_classes(update, only_sent=True))
     if not changes:
         raise HTTPException(422, "Send at least one field to change.")
 
@@ -267,7 +267,6 @@ def update_manuscript(
     return ManuscriptUpdateResponse(
         id=row["id"],
         title=row["title"],
-        document_type=row["document_type"],
         **{name: row.get(name) for name in CLASS_FIELDS},
     )
 
