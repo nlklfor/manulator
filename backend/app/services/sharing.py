@@ -34,6 +34,9 @@ TRANSCRIBING = "Wait until transcription has finished."
 COPY_FAILED = "Could not share the manuscript. Please try again."
 READ_FAILED = "Could not read the share data. Please try again."
 
+# Classes of the manuscript (from the classifier or the user) that the copy keeps
+COPIED_CLASS_COLUMNS = ("century", "script", "language", "region")
+
 # Columns of a page that the copy keeps as they are
 COPIED_FILE_COLUMNS = (
     "file_name",
@@ -94,7 +97,7 @@ def copy_manuscript(source_id: str, owner_id: str, recipient_id: str) -> str:
         # The admin client ignores RLS, so the owner must be checked here
         source = (
             db.table("manuscripts")
-            .select("id, title, document_type")
+            .select("id, title, document_type, " + ", ".join(COPIED_CLASS_COLUMNS))
             .eq("id", source_id)
             .eq("owner_id", owner_id)
             .execute()
@@ -133,6 +136,7 @@ def copy_manuscript(source_id: str, owner_id: str, recipient_id: str) -> str:
                     "owner_id": recipient_id,
                     "title": source[0]["title"],
                     "document_type": source[0]["document_type"],
+                    **{name: source[0].get(name) for name in COPIED_CLASS_COLUMNS},
                     "shared_by": owner_id,
                     "shared_at": now().isoformat(),
                 }

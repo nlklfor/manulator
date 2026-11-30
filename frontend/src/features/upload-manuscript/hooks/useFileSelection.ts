@@ -21,6 +21,7 @@ function toEntry(manuscript: ManuscriptResponse): LibraryEntry {
     previewUrl: manuscript.url,
     status: manuscript.status,
     transcription: manuscript.transcription,
+    sharedByUsername: manuscript.shared_by_username,
   };
 }
 
