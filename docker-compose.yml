@@ -20,6 +20,9 @@ services:
     build: ./ml # use ml/Dockerfile
     ports:
       - "8001:8001" # local port : container port
+    extra_hosts:
+      # Lets the ML service reach an Ollama server running on this computer (OLLAMA_URL)
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./ml:/app # share the code, so changes reload without rebuilding
       - /app/.venv # but keep the container's own installed packages

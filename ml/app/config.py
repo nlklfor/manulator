@@ -39,4 +39,11 @@ class Settings(BaseSettings):
     # Google Gemini API key, needed for Gemini models
     gemini_api_key: str | None = None
 
+    # OpenAI API key, needed for OpenAI models ("openai:<model>")
+    openai_api_key: str | None = None
+
+    # Ollama server whose models users can pick ("ollama:<model>"), e.g. one running on the
+    # same computer. Inside Docker, host.docker.internal is the computer Docker runs on.
+    ollama_url: str = "http://host.docker.internal:11434"
+
 settings = Settings()

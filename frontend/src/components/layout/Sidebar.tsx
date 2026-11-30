@@ -10,8 +10,6 @@ import { getFolders, parseFolder } from "@/features/upload-manuscript/constants/
 
 // Shared look of one row in the sidebar
 const ROW = "flex h-9 w-full items-center gap-2.5 rounded-mt-md px-2.5 text-sm font-medium";
-// Rows that do not lead anywhere yet
-const ROW_INACTIVE = `${ROW} cursor-not-allowed text-mt-text-muted`;
 // The row of the page that is open right now
 const ROW_CURRENT = `${ROW} bg-mt-accent-soft text-mt-accent-text`;
 // A link to a page that is not open right now
@@ -23,6 +21,7 @@ export function Sidebar() {
   const onLibraryPage = pathname === "/";
   const onSearch = pathname === "/search";
   const onProfile = pathname === "/profile";
+  const onModels = pathname === "/models";
 
   // Folders = document types of the user's manuscripts, with their number of pages.
   // The open folder is in the address (/?type=Charter), so a reload or the back button keeps it.
@@ -102,13 +101,14 @@ export function Sidebar() {
       <div className="grow" />
 
       <div className="flex flex-col gap-0.5">
-        <button type="button" disabled className={ROW_INACTIVE}>
+        <Link
+          href="/models"
+          aria-current={onModels ? "page" : undefined}
+          className={onModels ? ROW_CURRENT : ROW_LINK}
+        >
           <ChartNoAxesColumn className="size-4" aria-hidden="true" />
           Models &amp; evaluation
-          <span className="ml-auto rounded-full bg-mt-neutral-bg px-2 py-0.5 text-[11px] text-mt-neutral-fg">
-            Later
-          </span>
-        </button>
+        </Link>
 
         {/* User: opens the profile page */}
         <div className="mt-1.5 border-t border-mt-border">

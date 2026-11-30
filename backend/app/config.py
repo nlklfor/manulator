@@ -23,6 +23,13 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 20
 
+    # Encrypts the users' own API keys (Models page) before they are saved in the
+    # database. A Fernet key, made with:
+    #   python -c "from cryptography.fernet import Fernet;
+    #              print(Fernet.generate_key().decode())"
+    # Changing it makes the saved keys unreadable, so users must enter them again.
+    model_keys_secret: str = ""
+
     # Load the values above from backend/.env (from any folder the server starts in)
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parent.parent / ".env", extra="ignore"

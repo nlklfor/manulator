@@ -11,15 +11,26 @@ from app.config import settings
 from app.schemas.manuscripts import ManuscriptProcessResponse, ManuscriptProcessPlan, ManuscriptTranslationResponse, \
     TranslationPlan, SummaryRequest, ManuscriptCorrectionResponse, ManuscriptCorrectionPlan
 from services.classification import Classification, classify_page
+from services.llm import ApiKeyRejected, QuotaUsedUp
+from services.model_catalog import Catalog, CatalogRequest, model_catalog
 from services.pipeline import Task, Pipeline
 from services.summarization import Summary, summarize_text
 
 router = APIRouter(prefix="/process-manuscripts", tags=["manuscripts"])
 
 
+@router.post("/models", response_model=Catalog)
+def list_models(request: CatalogRequest):
+    # The models a user can pick on the Models page, asked from each provider with the user's
+    # keys (POST, so the keys are in the body, never in a URL or a log line)
+    return model_catalog(request)
+
+
 @router.post("/classify", response_model=Classification)
-def classify_manuscript(file: Annotated[UploadFile, File()]):
-    # The model is set in ml/.env (CLASSIFIER_MODEL), see services/classification.py
+def classify_manuscript(file: Annotated[UploadFile, File()], model: Annotated[str | None, Form()] = None,
+                        api_key: Annotated[str | None, Form()] = None):
+    # The user's model and API key if they picked one, else CLASSIFIER_MODEL in ml/.env
+    # (see services/classification.py)
     # Any image is accepted (e.g. TIFF from the CLaMM dataset): it is turned into JPEG if the model needs it
     content_type = image_type(file)
     if not content_type.startswith("image/"):
@@ -29,9 +40,13 @@ def classify_manuscript(file: Annotated[UploadFile, File()]):
     if len(image) > limit:
         raise HTTPException(413, f"File exceeds the {settings.max_upload_mb} MB limit")
     try:
-        return classify_page(image, content_type)
+        return classify_page(image, content_type, model, api_key)
     except UnidentifiedImageError as error:
         raise HTTPException(status_code=422, detail="Could not read the image") from error
+    except ApiKeyRejected as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+    except QuotaUsedUp as error:  # the provider refuses more requests for this key or model
+        raise HTTPException(status_code=429, detail=str(error)[:300]) from error
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Classification failed: {error}") from error
 
@@ -45,11 +60,15 @@ def image_type(file: UploadFile) -> str:
 
 @router.post("/summarize", response_model=Summary)
 def summarize_manuscript(request: SummaryRequest):
-    # Summarizes the translated text with the same model as /classify (CLASSIFIER_MODEL in ml/.env)
+    # Summarizes the translated text with the user's model, else CLASSIFIER_MODEL in ml/.env
     if not request.text.strip():
         raise HTTPException(status_code=422, detail="The text is empty")
     try:
-        return summarize_text(request.text)
+        return summarize_text(request.text, request.model, request.api_key)
+    except ApiKeyRejected as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+    except QuotaUsedUp as error:  # the provider refuses more requests for this key or model
+        raise HTTPException(status_code=429, detail=str(error)[:300]) from error
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Summarization failed: {error}") from error
 

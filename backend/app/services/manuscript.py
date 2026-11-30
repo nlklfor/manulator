@@ -20,6 +20,7 @@ from app.schemas.manuscript import (
     PageClasses,
     TranslationPlan,
 )
+from app.services import model_settings
 from app.services.bucket import delete_file, download_file, upload_file
 from app.services.database import get_admin_client
 from app.services.images import PageError, content_type_of, is_supported, to_page_image
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 # Asks the ML service what kind of page this is, before it is uploaded.
 # The user sees the suggestions in the upload form and can change them.
-async def classify_file(file: UploadFile) -> PageClasses:
+async def classify_file(file: UploadFile, user_id: str) -> PageClasses:
     content_type = content_type_of(file.content_type, file.filename)
     if not is_supported(content_type):
         raise HTTPException(415, f"Unsupported file type: {content_type}")
@@ -44,24 +45,33 @@ async def classify_file(file: UploadFile) -> PageClasses:
     except PageError as error:
         raise HTTPException(422, str(error)) from error
 
-    return await ask_classifier(data, file.filename or "page", content_type)
+    return await ask_classifier(data, file.filename or "page", content_type, user_id)
 
 
 # Classifies a page that is already uploaded, e.g. "Classify again" in the edit form.
 # The stored page is already an image the models can read (see save_upload).
 async def classify_manuscript(manuscript_id: str, user_id: str) -> PageClasses:
     page = load_manuscript_pages(manuscript_id, user_id)
-    return await ask_classifier(page.image_bytes, page.file_name, page.content_type)
+    return await ask_classifier(
+        page.image_bytes, page.file_name, page.content_type, user_id
+    )
 
 
-# Sends one page image to the ML service and returns its suggested classes
-async def ask_classifier(data: bytes, filename: str, content_type: str) -> PageClasses:
-    async with httpx.AsyncClient(timeout=120.0) as client:
+# Sends one page image to the ML service and returns its suggested classes.
+# Uses the model the user picked on the Models page, else the server's model.
+async def ask_classifier(
+    data: bytes, filename: str, content_type: str, user_id: str
+) -> PageClasses:
+    choice = model_settings.model_for(user_id, "classifier_model")
+    # A model in Ollama on a CPU can take minutes for one page
+    async with httpx.AsyncClient(timeout=600.0) as client:
         try:
             response = await client.post(
                 f"{settings.ml_service_url}/api/process-manuscripts/classify",
                 files={"file": (filename, data, content_type)},
+                data=choice.as_fields(),
             )
+            model_settings.raise_if_key_rejected(response)
             response.raise_for_status()
         except httpx.HTTPError as exc:
             logger.warning("Classifying the page failed: %s", exc)
@@ -499,8 +509,9 @@ def save_page(manuscript_id: str, user_id: str, changes: dict) -> None:
         ) from error
 
 
-# Summarizes the saved translation with the ML service (same model as the classifier),
-# saves the summary and marks the page "summarized".
+# Summarizes the saved translation with the ML service (the model the user picked on
+# the Models page, else the server's model), saves the summary and marks the page
+# "summarized".
 async def summarize_manuscript(
     manuscript_id: str, user_id: str
 ) -> ManuscriptSummaryResponse:
@@ -511,12 +522,14 @@ async def summarize_manuscript(
     if not text:
         raise HTTPException(409, "The page has not been translated yet.")
 
-    async with httpx.AsyncClient(timeout=300.0) as client:
+    choice = model_settings.model_for(user_id, "summary_model")
+    async with httpx.AsyncClient(timeout=600.0) as client:
         try:
             response = await client.post(
                 f"{settings.ml_service_url}/api/process-manuscripts/summarize",
-                json={"text": text},
+                json={"text": text, **choice.as_fields()},
             )
+            model_settings.raise_if_key_rejected(response)
             response.raise_for_status()
         except httpx.HTTPError as exc:
             logger.warning("Summarizing the page failed: %s", exc)

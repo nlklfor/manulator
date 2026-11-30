@@ -6,6 +6,16 @@ import type { ReactNode } from "react";
 import { AlertCircle, Loader2, RotateCw, Sparkles } from "lucide-react";
 import type { ClassValues } from "./ClassFields";
 import type { PageClasses } from "../api/classifyPage";
+import { ApiError } from "@/lib/api/client";
+
+// Why classifying failed, when the user can fix it: e.g. the model they picked on the
+// Models page needs an API key (the backend answers 400 with the reason). Otherwise null.
+export function classifyFailureText(error: unknown): string | null {
+  if (error instanceof ApiError && error.status === 400 && typeof error.detail === "string") {
+    return error.detail;
+  }
+  return null;
+}
 
 // idle = not asked yet (the edit form only asks when the user wants it)
 export type Detection = "idle" | "detecting" | "done" | "failed";
@@ -61,9 +71,15 @@ interface ClassifyStatusProps {
   detection: Detection;
   onClassifyAgain: () => void;
   disabled?: boolean;
+  failedText?: string | null; // replaces the usual text when it failed (classifyFailureText)
 }
 
-export function ClassifyStatus({ detection, onClassifyAgain, disabled }: ClassifyStatusProps) {
+export function ClassifyStatus({
+  detection,
+  onClassifyAgain,
+  disabled,
+  failedText,
+}: ClassifyStatusProps) {
   const button = detection !== "detecting" && (
     <button
       type="button"
@@ -94,7 +110,9 @@ export function ClassifyStatus({ detection, onClassifyAgain, disabled }: Classif
       <span className="mt-0.5 shrink-0">{status.icon}</span>
       <span className="min-w-0 flex-1">
         <strong className="block font-medium">{status.title}</strong>
-        <span className="text-xs opacity-80">{status.text}</span>
+        <span className="text-xs opacity-80">
+          {(detection === "failed" && failedText) || status.text}
+        </span>
       </span>
       {button}
     </div>

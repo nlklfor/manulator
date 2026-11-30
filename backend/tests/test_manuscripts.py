@@ -293,7 +293,7 @@ def test_load_manuscript_pages(fake_supabase):
 # Replaces the ML service: every request goes to `handler` instead of the network.
 # Returns the list of requests the backend sent, so tests can check them.
 @pytest.fixture
-def fake_ml_service(monkeypatch):
+def fake_ml_service(monkeypatch, fake_supabase):  # the user's model settings are read
     requests = []
     responses: dict[str, Any] = {"handler": None}
     real_client = httpx.AsyncClient

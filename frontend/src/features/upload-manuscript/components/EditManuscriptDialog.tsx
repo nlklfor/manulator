@@ -12,6 +12,7 @@ import { ClassFields, type ClassValues } from "./ClassFields";
 import { CLASS_FIELDS } from "../constants/classes";
 import {
   ClassifyStatus,
+  classifyFailureText,
   replaceWithAnswers,
   toClassValues,
   type Detection,
@@ -37,6 +38,8 @@ export function EditManuscriptDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [classes, setClasses] = useState<ClassValues>(savedClasses);
+  // Why classifying failed, when the user can fix it (e.g. a missing API key)
+  const [failedText, setFailedText] = useState<string | null>(null);
   const [detection, setDetection] = useState<Detection>("idle");
   // Stops a running classification when the dialog closes or the user asks again
   const classifyRef = useRef<AbortController | null>(null);
@@ -57,8 +60,10 @@ export function EditManuscriptDialog({
         setClasses((current) => replaceWithAnswers(current, toClassValues(suggestion)));
         setDetection("done");
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setDetection("failed");
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setFailedText(classifyFailureText(error));
+        setDetection("failed");
       });
   }
 
@@ -120,7 +125,12 @@ export function EditManuscriptDialog({
           defaultValue={title}
         />
 
-        <ClassifyStatus detection={detection} onClassifyAgain={classifyAgain} disabled={saving} />
+        <ClassifyStatus
+          detection={detection}
+          onClassifyAgain={classifyAgain}
+          disabled={saving}
+          failedText={failedText}
+        />
 
         <ClassFields
           idPrefix="edit"

@@ -12,6 +12,7 @@ import { classifyPage } from "../api/classifyPage";
 import { ClassFields, EMPTY_CLASSES, type ClassValues } from "./ClassFields";
 import {
   ClassifyStatus,
+  classifyFailureText,
   replaceWithAnswers,
   toClassValues,
   type Detection,
@@ -26,6 +27,8 @@ interface UploadConfirmDialogProps {
 export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirmDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [classes, setClasses] = useState<ClassValues>(EMPTY_CLASSES);
+  // Why classifying failed, when the user can fix it (e.g. a missing API key)
+  const [failedText, setFailedText] = useState<string | null>(null);
   const [detection, setDetection] = useState<Detection>("detecting");
   // 0 = the automatic first try; each "Classify again" adds one and asks once more
   const [attempt, setAttempt] = useState(0);
@@ -47,8 +50,10 @@ export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirm
         );
         setDetection("done");
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setDetection("failed");
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setFailedText(classifyFailureText(error));
+        setDetection("failed");
       });
     return () => controller.abort();
   }, [file, attempt]);
@@ -93,7 +98,11 @@ export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirm
           defaultValue={file.name.replace(/\.[^.]+$/, "")}
         />
 
-        <ClassifyStatus detection={detection} onClassifyAgain={classifyAgain} />
+        <ClassifyStatus
+          detection={detection}
+          onClassifyAgain={classifyAgain}
+          failedText={failedText}
+        />
 
         <ClassFields
           idPrefix="upload"

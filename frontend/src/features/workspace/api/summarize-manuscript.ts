@@ -28,6 +28,11 @@ function summaryErrorMessage(error: unknown): string {
     return "Could not reach the server. Check your connection and try again.";
   }
   switch (error.status) {
+    case 400:
+      // e.g. the model picked on the Models page needs an API key: the backend says why
+      return typeof error.detail === "string"
+        ? error.detail
+        : "Could not summarize the page. Please try again.";
     case 401:
       return "Your session has expired. Please log in again.";
     case 404:

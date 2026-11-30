@@ -9,6 +9,7 @@ from app.routers import (
     manuscripts_summary,
     manuscripts_transcription,
     manuscripts_translation,
+    model_settings,
     password,
     sharing,
 )
@@ -26,6 +27,7 @@ app.include_router(manuscripts.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(password.router, prefix="/api")
 app.include_router(sharing.router, prefix="/api")
+app.include_router(model_settings.router, prefix="/api")
 
 app.include_router(manuscripts_transcription.router, prefix="/api")
 

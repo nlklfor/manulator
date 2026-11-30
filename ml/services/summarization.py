@@ -2,6 +2,7 @@
 
 The translated text is sent to a language model together with PROMPT (below). The model is
 the same as for classifying pages: CLASSIFIER_MODEL in ml/.env (see services/llm.py).
+A user can pick another model on the Models page (sent with the request).
 A researcher reads the summary to decide quickly whether the page is worth reading in full.
 """
 
@@ -29,9 +30,10 @@ class Summary(BaseModel):
     summary: str
 
 
-def summarize_text(text: str) -> Summary:
-    """Ask the app's model (CLASSIFIER_MODEL in ml/.env) for a summary of a translated page."""
-    ask, _ = get_model(settings.classifier_model)
+def summarize_text(text: str, model: str | None = None, api_key: str | None = None) -> Summary:
+    """Ask for a summary of a translated page: the user's model (and API key) if they picked one,
+    else the app's model (CLASSIFIER_MODEL in ml/.env)."""
+    ask, _ = get_model(model or settings.classifier_model, api_key=api_key)
     # Asked as plain text, not in a JSON format: inside JSON, Gemma 4 ended summaries mid-sentence
     summary = ask(PROMPT.format(text=text.strip())).strip()
     if not summary:

@@ -44,3 +44,7 @@ class TranslationPlan(BaseModel):
 class SummaryRequest(BaseModel):
     # The translated page as one text, e.g. the translated lines joined in order
     text: str = Field(min_length=1, max_length=50_000)
+    # The model the user picked and their API key for it; None = the app's model (ml/.env)
+    model: str | None = None
+    api_key: str | None = None
+

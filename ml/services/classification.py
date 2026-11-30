@@ -100,11 +100,13 @@ class Classification(BaseModel):
     region: Region
 
 
-def classify_page(image: bytes, media_type: str) -> Classification:
-    """Ask the app's model (CLASSIFIER_MODEL in ml/.env) about one page."""
+def classify_page(image: bytes, media_type: str, model: str | None = None,
+                  api_key: str | None = None) -> Classification:
+    """Ask about one page: the user's model (and API key) if they picked one, else the app's
+    model (CLASSIFIER_MODEL in ml/.env)."""
     if media_type not in ("image/jpeg", "image/png"):  # the models only take JPEG or PNG (e.g. not TIFF)
         image, media_type = to_jpeg(image), "image/jpeg"
-    classify, _ = get_classifier(settings.classifier_model)
+    classify, _ = get_classifier(model or settings.classifier_model, api_key=api_key)
     return classify(image, media_type)
 
 
@@ -119,10 +121,10 @@ def to_jpeg(image: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def get_classifier(choice: str, effort: str | None = None):
+def get_classifier(choice: str, effort: str | None = None, api_key: str | None = None):
     """Turn a model name (see services/llm.py) into a function (image, media_type) -> Classification.
 
     Also returns a short name for the model and its settings, used by the tests to save answers.
     """
-    ask, name = get_model(choice, effort)
+    ask, name = get_model(choice, effort, api_key)
     return (lambda image, media_type: ask(PROMPT, Classification, PageImage(image, media_type))), name

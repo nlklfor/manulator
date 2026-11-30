@@ -7,7 +7,7 @@ from storage3.utils import StorageException
 
 from app.config import settings
 from app.main import app
-from app.services import bucket, manuscript, sharing, storage
+from app.services import bucket, manuscript, model_settings, sharing, storage
 from app.services.auth import get_current_user_id
 
 MANUSCRIPT_ID = "11111111-1111-4111-8111-111111111111"
@@ -63,6 +63,7 @@ def fake_supabase(monkeypatch):
             {"id": "user-3", "username": None},  # an old account without a name
         ],
         "manuscript_share_links": [],
+        "user_model_settings": [],
         "manuscripts": [
             {
                 "id": MANUSCRIPT_ID,
@@ -226,6 +227,7 @@ def fake_supabase(monkeypatch):
     monkeypatch.setattr(storage, "get_admin_client", FakeSupabase)
     monkeypatch.setattr(manuscript, "get_admin_client", FakeSupabase)
     monkeypatch.setattr(sharing, "get_admin_client", FakeSupabase)
+    monkeypatch.setattr(model_settings, "get_admin_client", FakeSupabase)
     fake.tables = tables
     fake.files = stored_files
     return fake

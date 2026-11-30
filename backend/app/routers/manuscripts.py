@@ -50,7 +50,7 @@ def upload_manuscript(
 async def classify_manuscript(
     file: UploadFile, user_id: str = Depends(get_current_user_id)
 ):
-    return await manuscript.classify_file(file)
+    return await manuscript.classify_file(file, user_id)
 
 
 # Suggests the classes of a page that is already uploaded (e.g. in the edit form).
