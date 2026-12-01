@@ -34,6 +34,4 @@ export interface TranscribedLine {
   bbox?: [number, number, number, number];
   baseline?: [number, number][];
   boundary?: [number, number][];
-  confidence?: number | null; // average confidence of the line, 0 to 1
-  char_confidences?: number[]; // one per character
 }
