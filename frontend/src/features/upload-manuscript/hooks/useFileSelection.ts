@@ -4,6 +4,7 @@ import type { LibraryEntry, TranscribedLine, UploadError } from "../types/upload
 import { uploadImage, type UploadDetails } from "../api/uploadImage";
 import { getManuscripts, type ManuscriptResponse } from "../api/getManuscripts";
 import { updateManuscript } from "../api/updateManuscript";
+import { ApiError } from "@/lib/api/client";
 
 const ERROR_DISPLAY_DURATION = 5000;
 
@@ -208,7 +209,19 @@ export function useFileSelection() {
             ),
           );
         })
-        .catch(() => updateEntryStatus(id, "upload-failed"));
+        .catch((error: unknown) => {
+          // The backend refused the file (e.g. a text file renamed to .png): nothing was saved,
+          // so drop the card and show the backend's reason in the error banner instead.
+          if (error instanceof ApiError && typeof error.detail === "string") {
+            URL.revokeObjectURL(previewUrl);
+            previewUrlsRef.current.delete(previewUrl);
+            setLibraryEntries((prev) => prev.filter((entry) => entry.id !== id));
+            setUploadError({ fileName: file.name, reason: "rejected", message: error.detail });
+            return;
+          }
+          // Other failures (e.g. no connection) keep the card, marked as failed
+          updateEntryStatus(id, "upload-failed");
+        });
     },
     [pendingFile, updateEntryStatus],
   );

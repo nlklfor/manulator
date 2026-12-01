@@ -6,6 +6,7 @@
 // Fields the user already typed in are never overwritten, and the upload never has to wait.
 // "Classify again" asks once more; its answers then replace the fields it has a value for.
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { Info } from "lucide-react";
 import TextField from "@/features/auth/components/TextField";
 import type { UploadDetails } from "../api/uploadImage";
 import { classifyPage } from "../api/classifyPage";
@@ -21,6 +22,10 @@ interface UploadConfirmDialogProps {
   file: File;
   onConfirm: (details: UploadDetails) => void;
   onCancel: () => void;
+}
+
+function isPdf(file: File): boolean {
+  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 }
 
 export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirmDialogProps) {
@@ -82,6 +87,16 @@ export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirm
         Upload manuscript
       </h2>
       <p className="mt-1 truncate text-sm text-mt-text-muted">{file.name}</p>
+      {/* Only the first page of a PDF is stored (the backend turns it into an image) */}
+      {isPdf(file) && (
+        <p
+          role="note"
+          className="mt-3 flex items-start gap-2 rounded-mt-md bg-mt-raised px-3 py-2 text-sm text-mt-text"
+        >
+          <Info className="mt-0.5 size-4 shrink-0 text-mt-text-muted" aria-hidden="true" />
+          Only the first page of this PDF is used. Upload other pages as separate files.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <TextField

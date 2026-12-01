@@ -78,6 +78,8 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   // Counts translation requests, so the result of an outdated request is ignored
   const translationRequestRef = useRef(0);
+  // Set while a transcription request runs, so a second click is ignored
+  const isTranscribingRef = useRef(false);
   // Suggestions of the correction model the user has not accepted or rejected yet.
   const [suggestions, setSuggestions] = useState<CorrectionSuggestion[]>([]);
   const [isCorrecting, setIsCorrecting] = useState(false);
@@ -96,7 +98,9 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   // Runs line detection + transcription. On failure the page goes back to
   // "uploaded" and shows the error, so the user can start again.
   function handleTranscribe(modelId: string) {
-    if (!entry) return;
+    // One transcription at a time: a double click must not start a second one
+    if (!entry || entry.status === "transcribing" || isTranscribingRef.current) return;
+    isTranscribingRef.current = true;
     const id = entry.id;
     void modelId;
 
@@ -108,6 +112,9 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
     setTranscribeError(null);
     updateEntryStatus(id, "transcribing");
     processManuscript(id, processPlan)
+      .finally(() => {
+        isTranscribingRef.current = false;
+      })
       .then((result) => {
         if (!result.success) {
           fail(result.message ?? "The model could not read this page. Please try again.");

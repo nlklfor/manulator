@@ -15,6 +15,16 @@ from tests.conftest import MANUSCRIPT_ID, OTHER_USERS_MANUSCRIPT_ID
 URL = "/api/upload-manuscripts"
 
 
+# A real (tiny) PNG: uploads are checked, so made-up bytes are refused
+def make_png(color="white") -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), color).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+PNG = make_png()
+
+
 def upload(client, filename, data, content_type, title="Letter", doc_type="Religious"):
     return client.post(
         URL,
@@ -24,7 +34,7 @@ def upload(client, filename, data, content_type, title="Letter", doc_type="Relig
 
 
 def test_upload_saves_manuscript_and_file(client, fake_supabase):
-    response = upload(client, "page.png", b"png bytes", "image/png")
+    response = upload(client, "page.png", PNG, "image/png")
 
     assert response.status_code == 201  # 201 = created
     manuscript = fake_supabase.tables["manuscripts"][-1]
@@ -37,7 +47,7 @@ def test_upload_saves_manuscript_and_file(client, fake_supabase):
     assert page["manuscript_id"] == manuscript["id"]  # file linked to manuscript
     assert page["file_name"] == "page.png"
     assert page["position"] == 1
-    assert fake_supabase.files[page["storage_path"]] == b"png bytes"
+    assert fake_supabase.files[page["storage_path"]] == PNG
 
 
 # A real PDF made with Pillow: one red page, then one blue page
@@ -125,9 +135,39 @@ def test_upload_broken_pdf_is_rejected(client, saved_files):
     assert saved_files == {}  # nothing was stored
 
 
+# A text file renamed to .png must not be saved (peer review, #242)
+@pytest.mark.parametrize(
+    ("filename", "data", "content_type"),
+    [
+        ("notes.png", b"just some text, not an image", "image/png"),
+        ("notes.jpg", b"just some text, not an image", "image/jpeg"),
+        ("half.png", make_png()[:20], "image/png"),  # cut off in the middle
+    ],
+)
+def test_upload_refuses_files_that_are_not_images(
+    client, saved_files, filename, data, content_type
+):
+    response = upload(client, filename, data, content_type)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "This file is not a valid image or PDF."}
+    assert saved_files == {}  # nothing was stored
+
+
+def test_upload_keeps_a_real_image_with_the_wrong_name(client, fake_supabase):
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(buffer, format="JPEG")
+
+    response = upload(client, "photo.png", buffer.getvalue(), "image/png")
+
+    assert response.status_code == 201
+    assert response.json()["content_type"] == "image/jpeg"  # what it really is
+    assert response.json()["filename"] == "photo.jpg"
+
+
 def test_rejects_empty_title_or_type(client, saved_files):
-    assert upload(client, "a.png", b"png", "image/png", title=" ").status_code == 422
-    assert upload(client, "a.png", b"png", "image/png", doc_type="").status_code == 422
+    assert upload(client, "a.png", PNG, "image/png", title=" ").status_code == 422
+    assert upload(client, "a.png", PNG, "image/png", doc_type="").status_code == 422
     assert saved_files == {}  # 422 = missing or invalid form field
 
 
@@ -148,7 +188,7 @@ def test_rejects_too_large_file(client, saved_files):
 
 def test_requires_login(saved_files):
     not_logged_in = TestClient(app)
-    response = upload(not_logged_in, "page.png", b"png bytes", "image/png")
+    response = upload(not_logged_in, "page.png", PNG, "image/png")
 
     assert response.status_code in (401, 403)  # not logged in
     assert saved_files == {}
@@ -428,7 +468,7 @@ def test_process_other_users_manuscript_is_not_found(
 def test_upload_saves_classes(client, fake_supabase):
     response = client.post(
         URL,
-        files={"file": ("page.png", b"png bytes", "image/png")},
+        files={"file": ("page.png", PNG, "image/png")},
         data={
             "title": "Letter",
             "document_type": "Charter",
@@ -449,7 +489,7 @@ def test_upload_saves_classes(client, fake_supabase):
 
 
 def test_upload_without_classes_still_works(client, fake_supabase):
-    response = upload(client, "page.png", b"png bytes", "image/png")
+    response = upload(client, "page.png", PNG, "image/png")
 
     assert response.status_code == 201
     assert fake_supabase.tables["manuscripts"][-1]["century"] is None
@@ -499,7 +539,7 @@ def test_classify_returns_suggestions(client, fake_ml_service):
     )
 
     response = client.post(
-        f"{URL}/classify", files={"file": ("page.png", b"png bytes", "image/png")}
+        f"{URL}/classify", files={"file": ("page.png", PNG, "image/png")}
     )
 
     assert response.status_code == 200
@@ -537,7 +577,7 @@ def test_classify_ml_service_fails(client, fake_ml_service):
     fake_ml_service(lambda request: httpx.Response(502, json={"detail": "model down"}))
 
     response = client.post(
-        f"{URL}/classify", files={"file": ("page.png", b"png bytes", "image/png")}
+        f"{URL}/classify", files={"file": ("page.png", PNG, "image/png")}
     )
 
     assert response.status_code == 502
@@ -599,7 +639,7 @@ def test_classify_uploaded_page_ml_service_fails(
 
 def test_classify_requires_login():
     response = TestClient(app).post(
-        f"{URL}/classify", files={"file": ("page.png", b"png bytes", "image/png")}
+        f"{URL}/classify", files={"file": ("page.png", PNG, "image/png")}
     )
 
     assert response.status_code in (401, 403)
