@@ -49,6 +49,10 @@ export interface TranscribedLine {
   index: number; // line number, starting at 0 (reading order)
   text: string;
   original_text?: string; // the model's reading, only set while the user's correction differs from it
+  // How sure the model was, 0–1: the mean for the line and one value per character of
+  // the model's reading.
+  confidence?: number;
+  char_confidences?: number[];
   bbox?: [number, number, number, number];
   baseline?: [number, number][];
   boundary?: [number, number][];
