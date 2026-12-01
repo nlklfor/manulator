@@ -6,7 +6,7 @@ docs/research/htr-finetuning.md
 """
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
@@ -24,10 +24,12 @@ MODEL_FILE = ML_DIR / "models" / "catmus-finetuned" / "model.mlmodel"  # where i
 
 @dataclass
 class TranscribedLine:
-    """The text of one line."""
+    """The text of one line and its confidence."""
 
     index: int  # same number as the line image from step 1 (0000.png → 0)
     text: str
+    confidence: float | None = None  # average of char_confidences
+    char_confidences: list[float] = field(default_factory=list)  # one per character
 
 
 def run_transcription(data: dict, options: dict | None = None, out_dir=None) -> dict:
@@ -39,10 +41,9 @@ def run_transcription(data: dict, options: dict | None = None, out_dir=None) -> 
     model = models.load_any(str(download_model()), device="cpu")
     lines = []
     for path in sorted(lines_dir.glob("*.png")):
-        #TODO: Read the confidence values from the kraken model
-        # compute the confidence word wise
-        text = read_line(model, Image.open(path))
-        lines.append(TranscribedLine(index=int(path.stem), text=text))
+        text, char_confidences = read_line(model, Image.open(path))
+        confidence = sum(char_confidences) / len(char_confidences) if char_confidences else None
+        lines.append(TranscribedLine(int(path.stem), text, confidence, char_confidences))
 
     json_path = save_as_json(lines, out_dir / image_id / "transcription.json")
     return {"lines": lines, "json_path": json_path}
@@ -55,8 +56,8 @@ def download_model() -> Path:
     return MODEL_FILE
 
 
-def read_line(model, image: Image.Image) -> str:
-    """Read one line image with Kraken.
+def read_line(model, image: Image.Image) -> tuple[str, list[float]]:
+    """Read one line image with Kraken. Returns the text and the confidence of each character.
 
     The model was trained on baselines (the line the letters sit on). The line image
     has none, so we give it a straight baseline at 3/4 of its height and the whole
@@ -76,9 +77,13 @@ def read_line(model, image: Image.Image) -> str:
         lines=[line],
     )
     try:
-        return next(rpred.rpred(model, image, page)).prediction.strip()
+        record = next(rpred.rpred(model, image, page))
     except Exception:  # a tiny image (a speck, not a line): nothing to read
-        return ""
+        return "", []
+    # strip() removes spaces, so remove their confidences too
+    text = record.prediction.strip()
+    start = len(record.prediction) - len(record.prediction.lstrip())
+    return text, [float(c) for c in record.confidences[start:start + len(text)]]
 
 
 def save_as_json(lines: list[TranscribedLine], json_path: Path) -> Path:

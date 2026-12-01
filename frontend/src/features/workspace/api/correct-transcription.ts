@@ -18,7 +18,7 @@ export interface LineCorrectionResult {
   original: string;
   corrected: string;
   corrections: CharacterCorrection[];
-  confidence: number;
+  confidence: number | null;
 }
 
 export interface ManuscriptCorrectionResponse {

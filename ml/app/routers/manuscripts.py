@@ -106,7 +106,6 @@ def correct_manuscript(correction_plan: ManuscriptCorrectionPlan):
 
     result = pipeline.run()
 
-    # Note: No confidence values are added yet
     return ManuscriptCorrectionResponse(
         manuscript_id=correction_plan.manuscript_id,
         corrected_lines=result[plan],

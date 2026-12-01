@@ -350,14 +350,20 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
 
     if not row.get("transcription"):
         raise HTTPException(404, "The manuscript has not been transcribed yet")
-    # Return the transcribed lines as a list of dicts with "index" and "text"
+    # Return the lines as a list of dicts with "index", "text" and "confidence".
+    # Corrected lines get no confidence because the text is not Kraken's anymore.
     lines = []
     for line in row["transcription"]:
         if not line.get("text"):
             continue
-        text = line.get("text")
-        index = line.get("index")
-        lines.append({"index": index, "text": text})
+        corrected = line.get("original_text") is not None
+        lines.append(
+            {
+                "index": line.get("index"),
+                "text": line.get("text"),
+                "confidence": None if corrected else line.get("confidence"),
+            }
+        )
 
     transcription = Transcription(manuscript_id=manuscript_id, lines=lines)
     return transcription
@@ -370,9 +376,6 @@ async def correct_manuscript(
 ):
     # load the manuscript from the database
     transcription = load_transcription(manuscript_id, user_id)
-
-    # Todo: read the confidence values from the
-    #  database and add them to the request to the ML service
 
     if not transcription.lines or len(transcription.lines) == 0:
         raise HTTPException(

@@ -12,7 +12,9 @@ export interface ManuscriptProcessPlan {
 
 export interface ProcessResultData {
   "Detect Lines"?: { lines: Omit<TranscribedLine, "text">[] };
-  Transcribe?: { lines: { index: number; text: string }[] };
+  Transcribe?: {
+    lines: Pick<TranscribedLine, "index" | "text" | "confidence" | "char_confidences">[];
+  };
 }
 
 export interface ManuscriptProcessResponse {
