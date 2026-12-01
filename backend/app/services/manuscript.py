@@ -369,14 +369,14 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
 
 # This function corrects the transcribed lines of a manuscript using the ML service.
 # The ML service returns the corrected lines, which are saved in the database.
+# correction_plan.lines can name the lines to check ([{"index": 3}, ...]); the frontend
+# sends the lines with uncertain words. Empty = all lines. The text always comes from
+# the database, never from the request.
 async def correct_manuscript(
     manuscript_id: str, correction_plan: ManuscriptCorrectionPlan, user_id: str
 ):
     # load the manuscript from the database
     transcription = load_transcription(manuscript_id, user_id)
-
-    # Todo: read the confidence values from the
-    #  database and add them to the request to the ML service
 
     if not transcription.lines or len(transcription.lines) == 0:
         raise HTTPException(
@@ -384,9 +384,21 @@ async def correct_manuscript(
             "No transcribed lines found or the manuscript has not been transcribed yet",
         )
 
+    lines = transcription.lines
+    wanted = {line.get("index") for line in correction_plan.lines}
+    if wanted:
+        lines = [line for line in lines if line["index"] in wanted]
+    if not lines:
+        return ManuscriptCorrectionResponse(
+            manuscript_id=manuscript_id,
+            corrected_lines={},
+            success=True,
+            message="No lines to correct",
+        )
+
     data = {
         "manuscript_id": manuscript_id,
-        "lines": transcription.lines,
+        "lines": lines,
         "plan": correction_plan.plan,
         "type": correction_plan.type,
     }

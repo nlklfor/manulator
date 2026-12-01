@@ -146,6 +146,7 @@ export function TranscriptionPanel({
           isRunning={isCorrecting}
           error={correctError}
           noneFound={noCorrectionsFound}
+          onlyUncertain={hasConfidence}
           onRetry={onRetryCorrection}
           onDismissNoneFound={onDismissNoCorrections}
         />
@@ -272,6 +273,7 @@ interface CorrectionStatusProps {
   isRunning: boolean;
   error: string | null;
   noneFound: boolean;
+  onlyUncertain: boolean;
   onRetry: () => void;
   onDismissNoneFound: () => void;
 }
@@ -281,9 +283,11 @@ function CorrectionStatus({
   isRunning,
   error,
   noneFound,
+  onlyUncertain,
   onRetry,
   onDismissNoneFound,
 }: CorrectionStatusProps) {
+  const checked = onlyUncertain ? "in the uncertain words" : "on this page";
   const stripClass = "flex shrink-0 items-center gap-2 border-b border-mt-border px-4 py-2 text-sm";
 
   if (isRunning) {
@@ -295,7 +299,7 @@ function CorrectionStatus({
         />
         <span>
           <strong className="font-semibold">Checking transcription…</strong> The correction model is
-          looking for reading errors. This can take a minute.
+          looking for reading errors {checked}. This can take a minute.
         </span>
       </div>
     );
@@ -326,7 +330,7 @@ function CorrectionStatus({
         <CircleCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <strong className="font-semibold">No corrections found.</strong> The model did not find
-          any reading errors on this page.
+          any reading errors {checked}.
         </span>
         <button
           type="button"

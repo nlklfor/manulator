@@ -752,3 +752,76 @@ def test_summary_of_other_users_manuscript_is_not_found(client, fake_supabase):
     response = client.post(f"/api/summarize-manuscripts/{OTHER_USERS_MANUSCRIPT_ID}")
 
     assert response.status_code == 404
+
+
+# ---------- Correction model ----------
+
+CORRECT_URL = "/api/correct-manuscripts"
+CORRECTION_RESULT = {
+    "manuscript_id": MANUSCRIPT_ID,
+    "corrected_lines": {},
+    "success": True,
+    "message": "Correction completed successfully",
+}
+
+
+@pytest.fixture
+def three_lines(fake_supabase):
+    page = fake_supabase.tables["manuscript_files"][0]
+    page["status"] = "transcribed"
+    page["transcription"] = [
+        {"index": 0, "text": "In nomine"},
+        {"index": 1, "text": "dornini nostri"},
+        {"index": 2, "text": "Amen"},
+    ]
+    return fake_supabase
+
+
+def correct(client, lines):
+    return client.post(
+        f"{CORRECT_URL}/{MANUSCRIPT_ID}",
+        json={"manuscript_id": MANUSCRIPT_ID, "lines": lines},
+    )
+
+
+def test_correction_checks_only_the_requested_lines(
+    client, three_lines, fake_ml_service
+):
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json=CORRECTION_RESULT)
+    )
+
+    response = correct(client, [{"index": 1}])
+
+    assert response.status_code == 200
+    [sent] = requests
+    # The text comes from the database, only line 1 is sent
+    assert json.loads(sent.read())["lines"] == [{"index": 1, "text": "dornini nostri"}]
+
+
+def test_correction_without_lines_checks_all_lines(
+    client, three_lines, fake_ml_service
+):
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json=CORRECTION_RESULT)
+    )
+
+    response = correct(client, [])
+
+    assert response.status_code == 200
+    [sent] = requests
+    assert [line["index"] for line in json.loads(sent.read())["lines"]] == [0, 1, 2]
+
+
+def test_correction_of_unknown_lines_does_not_call_the_ml_service(
+    client, three_lines, fake_ml_service
+):
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json=CORRECTION_RESULT)
+    )
+
+    response = correct(client, [{"index": 7}])
+
+    assert response.status_code == 200
+    assert response.json()["corrected_lines"] == {}
+    assert requests == []

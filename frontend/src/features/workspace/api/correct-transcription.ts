@@ -40,11 +40,20 @@ export interface CorrectionSuggestion {
   suggested: string;
 }
 
+// The lines the correction model should check.
+export function linesToCorrect(lines: TranscriptionLine[]): TranscriptionLine[] | null {
+  if (!lines.some((l) => l.wordConfidences !== null)) return null;
+  return lines.filter((l) => l.lowConfWords.length > 0);
+}
+
 // Runs the correction model on the saved transcription.
 export async function correctTranscription(
   manuscriptId: string,
   lines: TranscriptionLine[],
 ): Promise<CorrectionSuggestion[]> {
+  const toCheck = linesToCorrect(lines);
+  if (toCheck?.length === 0) return [];
+
   let response: ManuscriptCorrectionResponse;
   try {
     response = await apiFetch<ManuscriptCorrectionResponse>(
@@ -55,10 +64,11 @@ export async function correctTranscription(
           Authorization: `Bearer ${getAuthToken()}`,
           "Content-Type": "application/json",
         },
-        // The backend reads the lines from the database, so none are sent
+        // The backend reads the text from the database; only the indexes of the lines
+        // to check are sent (none = all lines)
         body: JSON.stringify({
           manuscript_id: manuscriptId,
-          lines: [],
+          lines: (toCheck ?? []).map((l) => ({ index: l.n - 1 })),
           plan: "Correct",
           type: "lines",
         }),
@@ -94,17 +104,27 @@ export function toSuggestions(
       const original = trimmed.slice(group.start, group.end);
       const suggested = applyCorrections(original, group.corrections, group.start);
       if (suggested === original) continue;
+      const start = group.start + offset;
+      const end = group.end + offset;
+      if (line.wordConfidences && !touchesUncertainWord(line, start, end)) continue;
       suggestions.push({
-        id: `${lineN}:${group.start + offset}`,
+        id: `${lineN}:${start}`,
         lineN,
-        start: group.start + offset,
-        end: group.end + offset,
+        start,
+        end,
         original,
         suggested,
       });
     }
   }
   return suggestions.sort((a, b) => a.lineN - b.lineN || a.start - b.start);
+}
+
+function touchesUncertainWord(line: TranscriptionLine, start: number, end: number): boolean {
+  return [...line.text.matchAll(/\S+/g)].some(
+    (word, i) =>
+      line.lowConfWords.includes(i) && word.index < end && word.index + word[0].length > start,
+  );
 }
 
 interface CorrectionGroup {
