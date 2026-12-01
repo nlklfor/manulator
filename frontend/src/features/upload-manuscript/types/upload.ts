@@ -51,7 +51,7 @@ export interface TranscribedLine {
   original_text?: string; // the model's reading, only set while the user's correction differs from it
   // How sure the model was, 0–1: the mean for the line and one value per character of
   // the model's reading.
-  confidence?: number;
+  confidence?: number | null; // null when the line image had nothing to read
   char_confidences?: number[];
   bbox?: [number, number, number, number];
   baseline?: [number, number][];

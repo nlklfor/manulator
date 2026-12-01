@@ -796,7 +796,8 @@ def test_correction_checks_only_the_requested_lines(
     assert response.status_code == 200
     [sent] = requests
     # The text comes from the database, only line 1 is sent
-    assert json.loads(sent.read())["lines"] == [{"index": 1, "text": "dornini nostri"}]
+    [line] = json.loads(sent.read())["lines"]
+    assert (line["index"], line["text"]) == (1, "dornini nostri")
 
 
 def test_correction_without_lines_checks_all_lines(
