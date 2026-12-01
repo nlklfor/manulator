@@ -43,3 +43,15 @@ For Qwen3.5-9B use `-hf unsloth/Qwen3.5-9B-GGUF:Q6_K`. The name after `local:` i
 \* measured before the local model was set to temperature 0 (same answer every time); rerun to update.
 
 Random guessing gives 8% on script; the best CLaMM 2017 system reached 85%. Only Sonnet is useful for script and century. All models get language and document type almost always right.
+
+# Testing the correction model (#236)
+
+Measures whether the correction model ([services/correction.py](../services/correction.py)) reduces the
+character error rate (CER) of Kraken's text, on 100 Latin lines with known correct text
+(`test_set/correction_lines.csv`).
+
+```bash
+uv run python -m eval.correction_cer
+```
+
+Last result: 16.3% CER without correction, 27.2% with it. Details: [docs/research/correction-model-test.md](../../docs/research/correction-model-test.md)
