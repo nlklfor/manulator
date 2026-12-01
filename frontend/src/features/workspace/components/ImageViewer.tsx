@@ -2,11 +2,14 @@
 
 // ImageViewer — left panel of the workspace: shows the scanned page and lets the
 // user zoom in/out, fit the page to the panel and drag it to pan.
-// The outlines of the detected lines are drawn on top of the page.
+// The outlines of the detected lines are drawn on top of the page. With "Highlight
+// uncertain words" on, the outlines of uncertain lines are amber (very uncertain: red) and
+// thicker, so they stand out without seeing colours.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Field, Label, Switch } from "@headlessui/react";
 import { ImageOff, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import type { TranscriptionLine } from "../types";
+import { confidenceLevel, type ConfidenceLevel } from "../confidence";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
@@ -15,6 +18,18 @@ const FIT_PADDING = 24;
 // Space (in screen px) two lines need between their middles to show all line numbers
 const MIN_NUMBER_GAP = 16;
 const LEFT_END_SHARE = 0.05;
+
+const CONFIDENCE_OUTLINE: Record<
+  Exclude<ConfidenceLevel, "sure">,
+  { color: string; width: number; label: string }
+> = {
+  unsure: { color: "var(--color-mt-conf-unsure-outline)", width: 2.5, label: "uncertain" },
+  "very-unsure": {
+    color: "var(--color-mt-conf-very-unsure-outline)",
+    width: 3.5,
+    label: "very uncertain",
+  },
+};
 
 function medianGap(middles: number[]): number {
   const sorted = [...middles].sort((a, b) => a - b);
@@ -33,9 +48,17 @@ interface ImageViewerProps {
   isPdf: boolean;
   lines: TranscriptionLine[];
   selectedN: number | null;
+  highlightUncertain: boolean;
 }
 
-export function ImageViewer({ src, fileName, isPdf, lines, selectedN }: ImageViewerProps) {
+export function ImageViewer({
+  src,
+  fileName,
+  isPdf,
+  lines,
+  selectedN,
+  highlightUncertain,
+}: ImageViewerProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -64,6 +87,8 @@ export function ImageViewer({ src, fileName, isPdf, lines, selectedN }: ImageVie
           if (ys.length < 2) ys = line.boundary.map(([, y]) => y);
           return {
             n: line.n,
+            // Corrected lines and old transcriptions have no confidence
+            level: line.confidence !== null ? confidenceLevel(line.confidence / 100) : null,
             points: line.boundary.map(([x, y]) => `${x},${y}`).join(" "),
             left,
             middle: (Math.min(...ys) + Math.max(...ys)) / 2,
@@ -175,7 +200,27 @@ export function ImageViewer({ src, fileName, isPdf, lines, selectedN }: ImageVie
           </Switch>
           <Label className="cursor-pointer text-xs text-mt-text-muted">Line outlines</Label>
         </Field>
-        <span className="ml-auto text-xs text-mt-text-subtle">Drag to pan</span>
+        {highlightUncertain &&
+        showOutlines &&
+        outlined.some((l) => l.level && l.level !== "sure") ? (
+          <span
+            aria-label="Outline colours"
+            className="ml-auto flex items-center gap-2.5 text-xs text-mt-text-subtle"
+          >
+            {Object.values(CONFIDENCE_OUTLINE).map((o) => (
+              <span key={o.label} className="flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="w-3 rounded-full"
+                  style={{ height: o.width, background: o.color }}
+                />
+                {o.label}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="ml-auto text-xs text-mt-text-subtle">Drag to pan</span>
+        )}
       </div>
 
       {/* Viewport: the page is centred and moved with CSS transform */}
@@ -234,6 +279,10 @@ export function ImageViewer({ src, fileName, isPdf, lines, selectedN }: ImageVie
                   >
                     {outlined.map((line) => {
                       const isSelected = line.n === selectedN;
+                      const heat =
+                        highlightUncertain && line.level && line.level !== "sure"
+                          ? CONFIDENCE_OUTLINE[line.level]
+                          : null;
                       return (
                         <polygon
                           key={line.n}
@@ -243,9 +292,11 @@ export function ImageViewer({ src, fileName, isPdf, lines, selectedN }: ImageVie
                           stroke={
                             isSelected
                               ? "var(--color-mt-outline-selected)"
-                              : "var(--color-mt-outline)"
+                              : (heat?.color ?? "var(--color-mt-outline)")
                           }
-                          strokeWidth={isSelected ? 2.5 : 1.5}
+                          strokeWidth={
+                            isSelected ? Math.max(2.5, heat?.width ?? 0) : (heat?.width ?? 1.5)
+                          }
                           strokeLinejoin="round"
                           // Keep the line width the same at every zoom level
                           vectorEffect="non-scaling-stroke"

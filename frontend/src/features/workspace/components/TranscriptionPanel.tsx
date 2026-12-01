@@ -7,6 +7,7 @@
 //   "transcribing"            -> waiting for the HTR model
 //   "transcribed"/"corrected" -> the editable list of lines
 import { useState } from "react";
+import { Field, Label, Switch } from "@headlessui/react";
 import { CircleAlert, CircleCheck, RotateCw, ScanLine, SpellCheck, X } from "lucide-react";
 import { hasTranscription } from "@/features/upload-manuscript/constants/status";
 import type { UploadStatus } from "@/features/upload-manuscript/types/upload";
@@ -28,6 +29,8 @@ interface TranscriptionPanelProps {
   selectedN: number | null;
   onSelectLine: (n: number) => void;
   onSaveLine: (n: number, text: string) => Promise<void>;
+  highlightUncertain: boolean;
+  onHighlightUncertainChange: (show: boolean) => void;
   // Called with the id of the model the user picked
   onTranscribe: (modelId: string) => void;
   error: string | null;
@@ -49,6 +52,8 @@ export function TranscriptionPanel({
   selectedN,
   onSelectLine,
   onSaveLine,
+  highlightUncertain,
+  onHighlightUncertainChange,
   onTranscribe,
   error,
   suggestions,
@@ -72,6 +77,8 @@ export function TranscriptionPanel({
   const reviewCount = lines.filter(needsReview).length;
   const correctedCount = lines.filter((l) => l.originalText !== null).length;
   const visibleLines = lineFilter === "review" ? lines.filter(needsReview) : lines;
+  // Transcriptions saved before the model reported confidences have nothing to show
+  const hasConfidence = lines.some((l) => l.wordConfidences !== null || l.confidence !== null);
 
   return (
     <>
@@ -88,31 +95,47 @@ export function TranscriptionPanel({
           </span>
         </div>
 
-        {/* Filter: all lines / only lines with uncertain words */}
         {isTranscribed && (
-          <div
-            role="group"
-            aria-label="Which lines to show"
-            className="flex gap-0.5 rounded-mt-md bg-mt-sunken p-0.5"
-          >
-            {(["all", "review"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={lineFilter === f}
-                onClick={() => setLineFilter(f)}
-                className={`h-7 rounded px-2.5 text-xs font-medium ${
-                  lineFilter === f
-                    ? "bg-mt-raised text-mt-text shadow-sm"
-                    : "text-mt-text-muted hover:text-mt-text"
-                }`}
-              >
-                {f === "all" ? "All lines" : "Needs review"}
-                {f === "review" && (
-                  <span className="ml-1 font-mono text-[10px] opacity-75">{reviewCount}</span>
-                )}
-              </button>
-            ))}
+          <div className="flex items-center gap-3">
+            {hasConfidence && (
+              <Field className="flex h-8 items-center gap-2">
+                <Switch
+                  checked={highlightUncertain}
+                  onChange={onHighlightUncertainChange}
+                  className="group inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full bg-mt-border-strong transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mt-accent data-checked:bg-mt-accent"
+                >
+                  <span className="h-3 w-3 translate-x-0.5 rounded-full bg-mt-raised shadow-sm transition-transform group-data-checked:translate-x-3.5" />
+                </Switch>
+                <Label className="cursor-pointer text-xs text-mt-text-muted">
+                  Highlight uncertain words
+                </Label>
+              </Field>
+            )}
+
+            <div
+              role="group"
+              aria-label="Which lines to show"
+              className="flex gap-0.5 rounded-mt-md bg-mt-sunken p-0.5"
+            >
+              {(["all", "review"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={lineFilter === f}
+                  onClick={() => setLineFilter(f)}
+                  className={`h-7 rounded px-2.5 text-xs font-medium ${
+                    lineFilter === f
+                      ? "bg-mt-raised text-mt-text shadow-sm"
+                      : "text-mt-text-muted hover:text-mt-text"
+                  }`}
+                >
+                  {f === "all" ? "All lines" : "Needs review"}
+                  {f === "review" && (
+                    <span className="ml-1 font-mono text-[10px] opacity-75">{reviewCount}</span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -237,6 +260,7 @@ export function TranscriptionPanel({
             suggestions={suggestions}
             onAcceptSuggestion={onAcceptSuggestion}
             onRejectSuggestion={onRejectSuggestion}
+            highlightUncertain={highlightUncertain && hasConfidence}
           />
         ))}
     </>

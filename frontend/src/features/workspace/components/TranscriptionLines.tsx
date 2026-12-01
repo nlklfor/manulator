@@ -6,18 +6,38 @@
 //   Arrow up / down   -> move the selection
 // A correction counts as saved only once the backend has confirmed it. If saving
 // fails, the editor stays open with the entered text, so the user can try again.
-// Words the model was unsure about are underlined. Lines the user has corrected are
-// tinted green, with a green bar on the left that stays visible when the line is selected.
+// Words the model was unsure about are underlined; hovering a word shows how sure the
+// model was. With "Highlight uncertain words" on, they are also tinted (corrected lines get
+// nothing, because their text is no longer the model's). Lines the user has corrected are tinted green, with a
+// green bar on the left that stays visible when the line is selected.
 // Words the correction model would change are highlighted in blue. Hovering or clicking one
 // opens a popover to accept or reject it; the selected line also lists them as chips.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CircleAlert } from "lucide-react";
 import type { TranscriptionLine } from "../types";
+import {
+  confidenceLevel,
+  UNCERTAIN_THRESHOLD,
+  VERY_UNCERTAIN_THRESHOLD,
+  type ConfidenceLevel,
+} from "../confidence";
 import type { CorrectionSuggestion } from "../api/correct-transcription";
 import { SuggestionChips, SuggestionPopover } from "./SuggestionReview";
 
 const HOVER_OPEN_DELAY = 150;
 const HOVER_CLOSE_DELAY = 200;
+
+// Uncertain words are always underlined (very unsure: wavy), so the levels can be told
+// apart without seeing colours. "Highlight uncertain words" adds a light tint behind them.
+const WORD_CLASS: Record<Exclude<ConfidenceLevel, "sure">, string> = {
+  unsure:
+    "underline decoration-mt-conf-unsure-fg decoration-dotted decoration-2 underline-offset-4",
+  "very-unsure": "underline decoration-mt-conf-very-unsure-fg decoration-wavy underline-offset-4",
+};
+const CONFIDENCE_TINT: Record<Exclude<ConfidenceLevel, "sure">, string> = {
+  unsure: "rounded-[2px] bg-mt-conf-unsure-bg",
+  "very-unsure": "rounded-[2px] bg-mt-conf-very-unsure-bg",
+};
 
 interface TranscriptionLinesProps {
   lines: TranscriptionLine[]; // the lines to show (already filtered)
@@ -29,6 +49,7 @@ interface TranscriptionLinesProps {
   // Resolves once the line is saved, throws an Error if it could not be saved
   onAcceptSuggestion: (suggestion: CorrectionSuggestion) => Promise<void>;
   onRejectSuggestion: (suggestion: CorrectionSuggestion) => void;
+  highlightUncertain: boolean;
 }
 
 interface OpenPopover {
@@ -48,6 +69,7 @@ export function TranscriptionLines({
   suggestions,
   onAcceptSuggestion,
   onRejectSuggestion,
+  highlightUncertain,
 }: TranscriptionLinesProps) {
   const [editingN, setEditingN] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
@@ -134,27 +156,50 @@ export function TranscriptionLines({
   }
 
   // The text of a line: suggested words are highlighted, uncertain words underlined
+  // (and tinted with "Highlight uncertain words" on). Hovering a word shows its confidence.
   function renderLineText(line: TranscriptionLine, lineSuggestions: CorrectionSuggestion[]) {
     const wordStarts = [...line.text.matchAll(/\S+/g)].map((m) => m.index);
+    const tooltipBelow = line.n === lines[0]?.n;
     const parts: React.ReactNode[] = [];
     let cursor = 0;
+
+    function word(start: number, text: string) {
+      const confidence = line.wordConfidences?.[wordStarts.indexOf(start)];
+      if (confidence === undefined) return text;
+      const level = confidenceLevel(confidence);
+      const percent = Math.round(confidence * 100);
+      return (
+        <span
+          key={start}
+          className={`group/word relative ${
+            level === "sure"
+              ? "decoration-mt-text-subtle underline-offset-4 hover:underline"
+              : `${WORD_CLASS[level]} ${highlightUncertain ? CONFIDENCE_TINT[level] : ""}`
+          }`}
+        >
+          {text}
+          {level !== "sure" && (
+            <span className="sr-only">
+              {" "}
+              ({level === "unsure" ? "uncertain" : "very uncertain"}, {percent}%)
+            </span>
+          )}
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none invisible absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-mt-sm bg-mt-text px-1.5 py-0.5 text-[11px] font-medium leading-4 text-mt-raised opacity-0 shadow transition-opacity delay-200 group-hover/word:visible group-hover/word:opacity-100 ${
+              tooltipBelow ? "top-full mt-1" : "bottom-full mb-1"
+            }`}
+          >
+            {percent}% confidence
+          </span>
+        </span>
+      );
+    }
 
     function plain(from: number, to: number) {
       for (const m of line.text.slice(from, to).matchAll(/\S+|\s+/g)) {
         const start = from + m.index;
-        const wordIndex = wordStarts.indexOf(start);
-        parts.push(
-          wordIndex >= 0 && line.lowConfWords.includes(wordIndex) ? (
-            <span
-              key={start}
-              className="underline decoration-mt-warning-fg decoration-dotted underline-offset-4"
-            >
-              {m[0]}
-            </span>
-          ) : (
-            m[0]
-          ),
-        );
+        parts.push(wordStarts.includes(start) ? word(start, m[0]) : m[0]);
       }
     }
 
@@ -388,15 +433,12 @@ export function TranscriptionLines({
                       Saved
                     </span>
                   )}
-                  {isSelected && savedN !== line.n && (
-                    <span className="ml-2 text-[11px] text-mt-text-subtle">
-                      {line.confidence !== null && `${line.confidence}% confidence · `}
-                      {lineSuggestions.length > 0
-                        ? `${lineSuggestions.length} suggested ${lineSuggestions.length === 1 ? "correction" : "corrections"} below · press Enter to edit`
-                        : line.lowConfWords.length > 0
-                          ? `${line.lowConfWords.length} uncertain · press Enter to correct`
-                          : "press Enter to edit"}
-                    </span>
+                  {savedN !== line.n && (
+                    <LineSummary
+                      line={line}
+                      isSelected={isSelected}
+                      suggestionCount={lineSuggestions.length}
+                    />
                   )}
                   {isCorrected && <span className="sr-only"> (corrected)</span>}
                 </button>
@@ -458,12 +500,7 @@ export function TranscriptionLines({
           />
           = corrected
         </span>
-        <span>
-          <span className="underline decoration-dotted decoration-mt-warning-fg underline-offset-4">
-            word
-          </span>{" "}
-          = uncertain
-        </span>
+        <ConfidenceLegend tinted={highlightUncertain} />
         {suggestions.length > 0 && (
           <span>
             <span className="rounded-mt-sm bg-mt-accent-soft px-0.5 text-mt-text shadow-[inset_0_-2px_0_var(--color-mt-accent)]">
@@ -473,6 +510,72 @@ export function TranscriptionLines({
           </span>
         )}
       </div>
+    </>
+  );
+}
+
+// Shown after the text of every line: how sure the model was about it and how many
+// words are uncertain (or "Corrected"). The selected line also says what to do next.
+function LineSummary({
+  line,
+  isSelected,
+  suggestionCount,
+}: {
+  line: TranscriptionLine;
+  isSelected: boolean;
+  suggestionCount: number;
+}) {
+  const uncertain = line.lowConfWords.length;
+  const parts: React.ReactNode[] = [];
+  if (line.originalText !== null) parts.push("Corrected");
+  else if (line.confidence !== null) parts.push(`${line.confidence}% confidence`);
+  if (uncertain > 0) {
+    parts.push(
+      <span key="uncertain" className="font-medium text-mt-conf-unsure-fg">
+        {uncertain} uncertain
+      </span>,
+    );
+  }
+  if (isSelected) {
+    if (suggestionCount > 0) {
+      parts.push(
+        `${suggestionCount} suggested ${suggestionCount === 1 ? "correction" : "corrections"} below`,
+      );
+    }
+    parts.push(
+      uncertain > 0 && suggestionCount === 0 ? "press Enter to correct" : "press Enter to edit",
+    );
+  }
+  if (parts.length === 0) return null;
+  return (
+    <span className="ml-2 whitespace-nowrap text-[11px] text-mt-text-subtle">
+      {parts.map((part, i) => (
+        <span key={i}>
+          {i > 0 && " · "}
+          {part}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ConfidenceLegend({ tinted }: { tinted: boolean }) {
+  const uncertain = Math.round(UNCERTAIN_THRESHOLD * 100);
+  const veryUncertain = Math.round(VERY_UNCERTAIN_THRESHOLD * 100);
+  return (
+    <>
+      <span title={`${veryUncertain}–${uncertain}% confidence`}>
+        <span className={`${WORD_CLASS.unsure} ${tinted ? CONFIDENCE_TINT.unsure : ""}`}>word</span>{" "}
+        = uncertain
+      </span>
+      <span title={`below ${veryUncertain}% confidence`}>
+        <span
+          className={`${WORD_CLASS["very-unsure"]} ${tinted ? CONFIDENCE_TINT["very-unsure"] : ""}`}
+        >
+          word
+        </span>{" "}
+        = very uncertain
+      </span>
     </>
   );
 }

@@ -63,6 +63,8 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const lines = toTranscriptionLines(transcription);
   // The line selected in the list; its outline is highlighted on the scan
   const [selectedN, setSelectedN] = useState<number | null>(null);
+  // "Highlight uncertain words": uncertain words tinted, uncertain lines coloured on the scan
+  const [highlightUncertain, setHighlightUncertain] = useState(false);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
   // The panels side by side and their widths; image and transcription by default
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("transcription");
@@ -316,6 +318,8 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
             selectedN={selectedN}
             onSelectLine={setSelectedN}
             onSaveLine={handleSaveLine}
+            highlightUncertain={highlightUncertain}
+            onHighlightUncertainChange={setHighlightUncertain}
             onTranscribe={handleTranscribe}
             error={transcribeError}
             suggestions={suggestions}
@@ -527,6 +531,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
               isPdf={entry.fileType === "application/pdf"}
               lines={lines}
               selectedN={selectedN}
+              highlightUncertain={highlightUncertain}
             />
           </section>
         ) : (
