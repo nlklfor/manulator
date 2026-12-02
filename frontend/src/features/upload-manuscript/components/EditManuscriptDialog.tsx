@@ -8,7 +8,8 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import TextField from "@/features/auth/components/TextField";
 import type { UploadDetails } from "../api/uploadImage";
 import { classifyUploadedPage } from "../api/classifyPage";
-import { ClassFields, type ClassName, type ClassValues } from "./ClassFields";
+import { ClassFields, type ClassValues } from "./ClassFields";
+import { CLASS_FIELDS } from "../constants/classes";
 import {
   ClassifyStatus,
   replaceWithAnswers,
@@ -20,11 +21,10 @@ interface EditManuscriptDialogProps {
   manuscriptId: string;
   title: string;
   classes: ClassValues; // "" = unknown
-  onSave: (details: UploadDetails) => Promise<void>; // throws when saving fails
+  // Gets only the changed fields; throws when saving fails
+  onSave: (changes: Partial<UploadDetails>) => Promise<void>;
   onCancel: () => void;
 }
-
-const CLASS_NAMES: ClassName[] = ["documentType", "century", "script", "language", "region"];
 
 export function EditManuscriptDialog({
   manuscriptId,
@@ -76,10 +76,15 @@ export function EditManuscriptDialog({
       region: classes.region.trim(),
     };
 
+    // Send only what changed: a value saved before the class lists were fixed
+    // (e.g. a typed document type) is then kept without being checked again
+    const changes: Partial<UploadDetails> = {};
+    if (details.title !== title) changes.title = details.title;
+    for (const name of CLASS_FIELDS) {
+      if (details[name] !== savedClasses[name]) changes[name] = details[name];
+    }
     // Nothing changed, so there is nothing to save
-    const unchanged =
-      details.title === title && CLASS_NAMES.every((name) => details[name] === savedClasses[name]);
-    if (unchanged) {
+    if (Object.keys(changes).length === 0) {
       onCancel();
       return;
     }
@@ -87,7 +92,7 @@ export function EditManuscriptDialog({
     setSaving(true);
     setError(null);
     try {
-      await onSave(details); // the parent closes the dialog when this succeeds
+      await onSave(changes); // the parent closes the dialog when this succeeds
     } catch {
       setError("Could not save the changes. Please try again.");
       setSaving(false);

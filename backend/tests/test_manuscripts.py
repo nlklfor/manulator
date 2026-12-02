@@ -26,6 +26,7 @@ PNG = make_png()
 
 
 def upload(client, filename, data, content_type, title="Letter", doc_type="Religious"):
+def upload(client, filename, data, content_type, title="Letter", doc_type="Charter"):
     return client.post(
         URL,
         files={"file": (filename, data, content_type)},
@@ -43,7 +44,7 @@ def test_upload_saves_manuscript_and_file(client, fake_supabase):
     assert response.json()["id"] == manuscript["id"]  # used to delete it later
     assert manuscript["owner_id"] == "user-1"
     assert manuscript["title"] == "Letter"
-    assert manuscript["document_type"] == "Religious"
+    assert manuscript["document_type"] == "Charter"
     assert page["manuscript_id"] == manuscript["id"]  # file linked to manuscript
     assert page["file_name"] == "page.png"
     assert page["position"] == 1
@@ -230,14 +231,14 @@ def test_list_requires_login():
 def test_update_title_and_document_type(client, fake_supabase):
     response = client.patch(
         f"{URL}/{MANUSCRIPT_ID}",
-        json={"title": "  New name ", "document_type": "Legal"},
+        json={"title": "  New name ", "document_type": "register"},
     )
 
     assert response.status_code == 200
     assert response.json() == {
         "id": MANUSCRIPT_ID,
         "title": "New name",  # trimmed
-        "document_type": "Legal",
+        "document_type": "Register",  # saved as written in the list
         "century": None,
         "script": None,
         "language": None,
@@ -245,7 +246,7 @@ def test_update_title_and_document_type(client, fake_supabase):
     }
     saved = fake_supabase.tables["manuscripts"][0]
     assert saved["title"] == "New name"
-    assert saved["document_type"] == "Legal"
+    assert saved["document_type"] == "Register"
 
 
 def test_update_one_field_keeps_the_other(client, fake_supabase):
@@ -264,7 +265,7 @@ def test_update_one_field_keeps_the_other(client, fake_supabase):
         {"title": "   "},
         {"title": "x" * 201},
         {"document_type": ""},
-        {"document_type": "x" * 51},
+        {"document_type": "Sermon"},  # not in the list
     ],
 )
 def test_update_rejects_invalid_input(client, fake_supabase, body):
@@ -426,6 +427,9 @@ def test_transcription_is_saved(client, fake_supabase, fake_ml_service):
     # The overlay image is kept in the bucket, the row only stores its path
     assert page["overlay_path"].startswith("user-1/overlays/")
     assert fake_supabase.files[page["overlay_path"]] == b"jpg"
+    # A new transcription makes an old translation and summary wrong
+    assert page["translation"] is None
+    assert page["summary"] is None
 
 
 def test_process_manuscript_ml_service_fails(client, fake_supabase, fake_ml_service):
@@ -518,8 +522,46 @@ def test_update_classes(client, fake_supabase):
     assert saved["title"] == "Letter"  # unchanged
 
 
-def test_update_rejects_too_long_class(client, fake_supabase):
-    response = client.patch(f"{URL}/{MANUSCRIPT_ID}", json={"script": "x" * 101})
+def test_update_rejects_a_script_outside_the_list(client, fake_supabase):
+    response = client.patch(f"{URL}/{MANUSCRIPT_ID}", json={"script": "Cyrillic"})
+
+    assert response.status_code == 422
+
+
+def test_update_saves_fixed_class_as_listed(client, fake_supabase):
+    response = client.patch(
+        f"{URL}/{MANUSCRIPT_ID}",
+        json={
+            "language": "latin",
+            "region": "SWABIA (southwest germany, switzerland, alsace)",
+        },
+    )
+
+    assert response.status_code == 200
+    saved = fake_supabase.tables["manuscripts"][0]
+    assert saved["language"] == "Latin"
+    assert saved["region"] == "Swabia (Southwest Germany, Switzerland, Alsace)"
+
+
+def test_update_rejects_values_outside_the_fixed_lists(client, fake_supabase):
+    for change in (
+        {"century": "5th century"},
+        {"century": "XIII"},
+        {"language": "Klingon"},
+        {"region": "Upper Rhine"},
+        {"region": "Switzerland"},  # a country of today, not a medieval region
+    ):
+        response = client.patch(f"{URL}/{MANUSCRIPT_ID}", json=change)
+
+        assert response.status_code == 422, change
+
+
+def test_upload_rejects_a_region_outside_the_list(client, fake_supabase):
+    response = client.post(
+        URL,
+        files={"file": ("page.png", b"png bytes", "image/png")},
+        data={"title": "Letter", "document_type": "Charter", "region": "Atlantis"},
+    )
 
     assert response.status_code == 422
 
@@ -643,3 +685,111 @@ def test_classify_requires_login():
     )
 
     assert response.status_code in (401, 403)
+
+
+# ---------- Translation and summary ----------
+
+TRANSLATE_URL = f"/api/translate-manuscripts/{MANUSCRIPT_ID}"
+SUMMARIZE_URL = f"/api/summarize-manuscripts/{MANUSCRIPT_ID}"
+TRANSLATED = {
+    "manuscript_id": MANUSCRIPT_ID,
+    "translated_lines": [{"index": 0, "text": "In the name of the Lord."}],
+    "success": True,
+    "message": "Translation completed successfully",
+}
+
+
+@pytest.fixture
+def transcribed_page(fake_supabase):
+    page = fake_supabase.tables["manuscript_files"][0]
+    page.update(
+        status="transcribed",
+        transcription=[{"index": 0, "text": "In nomine domini"}],
+        summary="An old summary",
+    )
+    return page
+
+
+def test_translation_is_saved_and_marks_page_translated(
+    client, transcribed_page, fake_ml_service
+):
+    fake_ml_service(lambda request: httpx.Response(200, json=TRANSLATED))
+
+    response = client.post(TRANSLATE_URL, json={"type": "sentences"})
+
+    assert response.status_code == 200
+    assert transcribed_page["status"] == "translated"
+    assert transcribed_page["translation"] == {
+        "type": "sentences",
+        "lines": [{"index": 0, "text": "In the name of the Lord."}],
+    }
+    assert transcribed_page["summary"] is None  # made from the old translation
+    [entry] = client.get(URL).json()
+    assert entry["translation"]["type"] == "sentences"
+
+
+def test_failed_translation_keeps_the_status(client, transcribed_page, fake_ml_service):
+    fake_ml_service(lambda request: httpx.Response(500, json={"detail": "boom"}))
+
+    response = client.post(TRANSLATE_URL, json={"type": "full"})
+
+    assert response.status_code == 502
+    assert transcribed_page["status"] == "transcribed"
+
+
+def test_summary_is_saved_and_marks_page_summarized(
+    client, transcribed_page, fake_ml_service
+):
+    transcribed_page.update(
+        status="translated",
+        translation={
+            "type": "lines",
+            "lines": [
+                {"index": 1, "text": "sell a field."},
+                {"index": 0, "text": "We, the abbess,"},
+            ],
+        },
+    )
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json={"summary": " A sale of a field. "})
+    )
+
+    response = client.post(SUMMARIZE_URL)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "manuscript_id": MANUSCRIPT_ID,
+        "summary": "A sale of a field.",
+        "status": "summarized",
+    }
+    # The translated lines are sent in reading order, as one text
+    assert json.loads(requests[0].content) == {"text": "We, the abbess, sell a field."}
+    assert transcribed_page["status"] == "summarized"
+    [entry] = client.get(URL).json()
+    assert entry["summary"] == "A sale of a field."
+
+
+def test_summary_needs_a_translation(client, transcribed_page, fake_ml_service):
+    response = client.post(SUMMARIZE_URL)
+
+    assert response.status_code == 409
+    assert transcribed_page["status"] == "transcribed"
+
+
+def test_summary_ml_service_fails(client, transcribed_page, fake_ml_service):
+    transcribed_page.update(
+        status="translated",
+        translation={"type": "full", "lines": [{"index": 0, "text": "Some text"}]},
+    )
+    fake_ml_service(lambda request: httpx.Response(502, json={"detail": "quota"}))
+
+    response = client.post(SUMMARIZE_URL)
+
+    assert response.status_code == 502
+    assert transcribed_page["status"] == "translated"
+
+
+def test_summary_of_other_users_manuscript_is_not_found(client, fake_supabase):
+    response = client.post(f"/api/summarize-manuscripts/{OTHER_USERS_MANUSCRIPT_ID}")
+
+    assert response.status_code == 404
