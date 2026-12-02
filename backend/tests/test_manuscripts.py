@@ -25,7 +25,6 @@ def make_png(color="white") -> bytes:
 PNG = make_png()
 
 
-def upload(client, filename, data, content_type, title="Letter", doc_type="Religious"):
 def upload(client, filename, data, content_type, title="Letter", doc_type="Charter"):
     return client.post(
         URL,
