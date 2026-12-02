@@ -11,7 +11,7 @@ client = TestClient(app)
 def test_classify_returns_page_metadata(monkeypatch):
     # Fake the model call, so the test needs no model and no API key
     fake = Classification(century="13th century", script="Textualis",
-                          language="Latin", region="France", document_type="Book")
+                          language="Latin", region="Île-de-France (Paris region, France)", document_type="Book")
     monkeypatch.setattr(manuscripts, "classify_page", lambda image, media_type: fake)
 
     response = client.post("/api/process-manuscripts/classify",
@@ -49,7 +49,7 @@ def test_classify_accepts_tiff(monkeypatch):
     def fake_model(image, media_type):
         seen["media_type"] = media_type
         return Classification(century="9th century", script="Caroline", language="Latin",
-                              region="France", document_type="Book")
+                              region="Île-de-France (Paris region, France)", document_type="Book")
     monkeypatch.setattr(classification, "get_classifier", lambda choice: (fake_model, "fake"))
     tiff = io.BytesIO()
     Image.new("L", (20, 20), 255).save(tiff, "TIFF")

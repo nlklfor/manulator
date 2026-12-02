@@ -1,7 +1,7 @@
 // Folders of the library: manuscripts are grouped by their document type.
 // Every suggested document type is a folder. Anything else a user typed
 // (e.g. "Sermon") is shown in the "Other" folder, but keeps its own name on the card.
-import { DOCUMENT_TYPES } from "./documentTypes";
+import { DOCUMENT_TYPES } from "./classes";
 
 export const OTHER_FOLDER = "Other";
 

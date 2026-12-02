@@ -21,6 +21,8 @@ function toEntry(manuscript: ManuscriptResponse): LibraryEntry {
     previewUrl: manuscript.url,
     status: manuscript.status,
     transcription: manuscript.transcription,
+    translation: manuscript.translation,
+    summary: manuscript.summary,
     sharedByUsername: manuscript.shared_by_username,
   };
 }
@@ -112,6 +114,13 @@ export function useFileSelection() {
     [],
   );
 
+  // Changes some fields of one page, e.g. its translation and summary
+  const updateEntry = useCallback((id: string, changes: Partial<LibraryEntry>) => {
+    setLibraryEntries((prev) =>
+      prev.map((entry) => (entry.id === id ? { ...entry, ...changes } : entry)),
+    );
+  }, []);
+
   const removeManuscript = useCallback((id: string) => {
     setLibraryEntries((prev) => {
       const manuscriptToRemove = prev.find((e) => e.id === id);
@@ -125,7 +134,7 @@ export function useFileSelection() {
 
   // Saves a new name, document type and classes, then shows them everywhere in the app.
   // Throws when the backend refuses, so the edit form can show an error.
-  const editManuscript = useCallback(async (id: string, details: UploadDetails) => {
+  const editManuscript = useCallback(async (id: string, details: Partial<UploadDetails>) => {
     const saved = await updateManuscript(id, details);
     setLibraryEntries((prev) =>
       prev.map((entry) =>
@@ -227,5 +236,6 @@ export function useFileSelection() {
     reloadLibrary,
     updateEntryStatus,
     updateEntryTranscription,
+    updateEntry,
   };
 }

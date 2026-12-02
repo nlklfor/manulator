@@ -81,7 +81,7 @@ export function UploadPageCard() {
   }
 
   // Called by the edit form. It throws when saving fails, so the form can show the error.
-  async function handleEdit(id: string, details: UploadDetails) {
+  async function handleEdit(id: string, details: Partial<UploadDetails>) {
     await editManuscript(id, details);
     setToast({ message: "Changes saved", success: true });
   }

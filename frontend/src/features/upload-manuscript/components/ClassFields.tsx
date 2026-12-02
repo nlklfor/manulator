@@ -1,17 +1,13 @@
 "use client";
 
-// ClassFields — the classes of a page (document type, century, script, language, region),
-// shared by the upload and the edit form. They can all be typed freely; document type and
-// script offer suggestions. Document type is required, the others may stay empty (= unknown).
+// ClassFields — the 5 classes of a page (document type, century, script, language, region),
+// shared by the upload and the edit form. Each one is chosen from its list (constants/classes.ts).
+// Document type is required, the others may stay "Unknown".
 // While the classifier reads the page, empty fields say "Detecting…".
-// A filled field has a button that clears it.
-import { X } from "lucide-react";
-import TextField from "@/features/auth/components/TextField";
 import type { UploadDetails } from "../api/uploadImage";
-import { DOCUMENT_TYPES } from "../constants/documentTypes";
-import { SCRIPTS } from "../constants/scripts";
+import { CLASS_FIELDS, CLASS_VALUES, REQUIRED_CLASSES, type ClassName } from "../constants/classes";
 
-export type ClassName = "documentType" | "century" | "script" | "language" | "region";
+export type { ClassName };
 export type ClassValues = Pick<UploadDetails, ClassName>;
 
 export const EMPTY_CLASSES: ClassValues = {
@@ -22,23 +18,13 @@ export const EMPTY_CLASSES: ClassValues = {
   region: "",
 };
 
-const FIELDS: {
-  name: ClassName;
-  label: string;
-  placeholder: string;
-  suggestions?: string[];
-}[] = [
-  {
-    name: "documentType",
-    label: "Document type",
-    placeholder: "e.g. Charter",
-    suggestions: DOCUMENT_TYPES,
-  },
-  { name: "century", label: "Century", placeholder: "e.g. 13th century" },
-  { name: "script", label: "Script", placeholder: "e.g. Textualis", suggestions: SCRIPTS },
-  { name: "language", label: "Language", placeholder: "e.g. Latin" },
-  { name: "region", label: "Region", placeholder: "e.g. Upper Rhine" },
-];
+const LABELS: Record<ClassName, string> = {
+  documentType: "Document type",
+  century: "Century",
+  script: "Script",
+  language: "Language",
+  region: "Region",
+};
 
 interface ClassFieldsProps {
   idPrefix: string; // keeps the ids unique when both forms exist on one page
@@ -57,44 +43,41 @@ export function ClassFields({
 }: ClassFieldsProps) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      {FIELDS.map(({ name, label, placeholder, suggestions }) => {
-        const waiting = detecting && !values[name];
+      {CLASS_FIELDS.map((name) => {
+        const id = `${idPrefix}-${name}`;
+        const value = values[name];
+        const required = REQUIRED_CLASSES.includes(name);
+        const options = CLASS_VALUES[name];
+        // A value saved before the lists were fixed stays visible until the user changes it
+        const allOptions = value && !options.includes(value) ? [value, ...options] : options;
+        const emptyLabel = detecting && !value ? "Detecting…" : required ? "Choose…" : "Unknown";
         return (
           // Document type is the most important class, so it gets the full width
           <div key={name} className={name === "documentType" ? "col-span-2" : undefined}>
-            <TextField
-              id={`${idPrefix}-${name}`}
+            <label htmlFor={id} className="block text-sm font-medium text-mt-text">
+              {LABELS[name]}
+            </label>
+            <select
+              id={id}
               name={name}
-              label={label}
-              required={name === "documentType"}
-              maxLength={name === "documentType" ? 50 : 100}
-              placeholder={waiting ? "Detecting…" : placeholder}
-              value={values[name]}
+              value={value}
+              required={required}
               onChange={(event) => onChange(name, event.target.value)}
               disabled={disabled}
-              list={suggestions && `${idPrefix}-${name}-options`}
-              endAdornment={
-                values[name] &&
-                !disabled && (
-                  <button
-                    type="button"
-                    onClick={() => onChange(name, "")}
-                    aria-label={`Clear ${label.toLowerCase()}`}
-                    title="Clear"
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-mt-sm p-1 text-mt-text-subtle hover:bg-mt-sunken hover:text-mt-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mt-accent/40"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )
-              }
-            />
-            {suggestions && (
-              <datalist id={`${idPrefix}-${name}-options`}>
-                {suggestions.map((suggestion) => (
-                  <option key={suggestion} value={suggestion} />
-                ))}
-              </datalist>
-            )}
+              className={`mt-1.5 w-full rounded-mt-md border border-mt-border-strong bg-mt-raised px-3 py-2 text-sm outline-none transition focus:border-mt-accent focus:ring-2 focus:ring-mt-accent/20 disabled:opacity-60 ${
+                value ? "text-mt-text" : "text-mt-text-subtle"
+              }`}
+            >
+              {/* A required list cannot be set back to empty once chosen */}
+              <option value="" disabled={required && Boolean(value)}>
+                {emptyLabel}
+              </option>
+              {allOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
           </div>
         );
       })}

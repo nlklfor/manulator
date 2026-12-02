@@ -5,7 +5,7 @@ import { ManuscriptCard } from "./ManuscriptCard";
 interface ManuscriptLibraryProps {
   entries: LibraryEntry[];
   onDeleted: (id: string, success: boolean, message: string) => void;
-  onEdit: (id: string, details: UploadDetails) => Promise<void>;
+  onEdit: (id: string, details: Partial<UploadDetails>) => Promise<void>;
 }
 
 export function ManuscriptLibrary({ entries, onDeleted, onEdit }: ManuscriptLibraryProps) {

@@ -10,7 +10,7 @@ class PageClasses(BaseModel):
     century: str | None = None  # e.g. "13th century"
     script: str | None = None  # e.g. "Textualis"
     language: str | None = None  # e.g. "Latin"
-    region: str | None = None  # e.g. "Upper Rhine"
+    region: str | None = None  # e.g. "Switzerland"
 
 
 # document_type (from PageClasses) is always filled for a saved manuscript
@@ -74,6 +74,12 @@ class ManuscriptTranslationResponse(BaseModel):
     message: str | None
 
 
+class ManuscriptSummaryResponse(BaseModel):
+    manuscript_id: str
+    summary: str
+    status: str  # "summarized"
+
+
 class LineCorrection(BaseModel):
     text: str
 
@@ -93,5 +99,8 @@ class ManuscriptResponse(UploadResponse):
     # Filled once the page is transcribed, otherwise None
     transcription: list[dict] | None = None  # lines: index, text, bbox, ...
     overlay_url: str | None = None  # page with the lines drawn on it, valid 1 day
+    # Filled once the page is translated: {"type": "full", "lines": [{"index", "text"}]}
+    translation: dict | None = None
+    summary: str | None = None  # filled once the translation is summarized
     # Set on copies received from another user, None on your own manuscripts
     shared_by_username: str | None = None
