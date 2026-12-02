@@ -423,6 +423,21 @@ GRANT INSERT (status), UPDATE (status)
 COMMIT;
 ```
 
+Add manuscript categories
+
+Run this once in the *SQL Editor* to add the categories (#176) to an existing project.
+
+```sql
+ALTER TABLE public.manuscripts
+  ADD COLUMN IF NOT EXISTS century text,
+  ADD COLUMN IF NOT EXISTS script text,
+  ADD COLUMN IF NOT EXISTS language text,
+  ADD COLUMN IF NOT EXISTS region text;
+
+-- Lets the backend save them from the edit form (backend/sql/2026-11-30_manuscript_classes_update.sql)
+GRANT UPDATE (century, script, language, region) ON TABLE public.manuscripts TO service_role;
+```
+
 Add sharing (usernames, shared copies, share links)
 
 Run this once in the *SQL Editor* to add sharing (#214, #215) to an existing project.

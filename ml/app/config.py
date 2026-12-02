@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     classifier_model: str = "claude-haiku-5-5"
 
     # The correction model that fixes OCR errors in the transcribed text (CORRECTION_MODEL in ml/.env)
-    correction_model: str = "RomanoAISPEC/byt5-small-latin-correction_v3"
+    correction_model: str = "RomanoAISPEC/byt5-small-latin-correction_v4"
 
     # Claude API key, needed for Claude models
     anthropic_api_key: str | None = None
