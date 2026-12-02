@@ -41,14 +41,11 @@
 
   /* "Highlight uncertain words": tint behind an uncertain word, and the outline of an
      uncertain line on the scan.
-     Never colour alone: uncertain words are also underlined (dotted, very uncertain
-     wavy) and their line outlines are thicker. */
+     Never colour alone: uncertain words are also underlined (dotted) and their line
+     outlines are thicker. */
   --color-mt-conf-unsure-bg: #f6e2ae;
   --color-mt-conf-unsure-fg: #8a5a00;
-  --color-mt-conf-very-unsure-bg: #f5c8c0;
-  --color-mt-conf-very-unsure-fg: #9e2a1e;
   --color-mt-conf-unsure-outline: #a86b00;
-  --color-mt-conf-very-unsure-outline: #b3301f;
 
   /* Radius */
   --radius-mt-sm: 4px;

@@ -6,38 +6,26 @@
 //   Arrow up / down   -> move the selection
 // A correction counts as saved only once the backend has confirmed it. If saving
 // fails, the editor stays open with the entered text, so the user can try again.
-// Words the model was unsure about are underlined; hovering a word shows how sure the
-// model was. With "Highlight uncertain words" on, they are also tinted (corrected lines get
-// nothing, because their text is no longer the model's). Lines the user has corrected are tinted green, with a
+// Hovering a word shows how sure the model was. With "Highlight uncertain words" on, words
+// the model was unsure about are underlined and tinted (corrected lines get nothing,
+// because their text is no longer the model's). Lines the user has corrected are tinted green, with a
 // green bar on the left that stays visible when the line is selected.
 // Words the correction model would change are highlighted in blue. Hovering or clicking one
 // opens a popover to accept or reject it; the selected line also lists them as chips.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CircleAlert } from "lucide-react";
 import type { TranscriptionLine } from "../types";
-import {
-  confidenceLevel,
-  UNCERTAIN_THRESHOLD,
-  VERY_UNCERTAIN_THRESHOLD,
-  type ConfidenceLevel,
-} from "../confidence";
+import { isUncertain, UNCERTAIN_THRESHOLD } from "../confidence";
 import type { CorrectionSuggestion } from "../api/correct-transcription";
 import { SuggestionChips, SuggestionPopover } from "./SuggestionReview";
 
 const HOVER_OPEN_DELAY = 150;
 const HOVER_CLOSE_DELAY = 200;
 
-// Uncertain words are always underlined (very unsure: wavy), so the levels can be told
-// apart without seeing colours. "Highlight uncertain words" adds a light tint behind them.
-const WORD_CLASS: Record<Exclude<ConfidenceLevel, "sure">, string> = {
-  unsure:
-    "underline decoration-mt-conf-unsure-fg decoration-dotted decoration-2 underline-offset-4",
-  "very-unsure": "underline decoration-mt-conf-very-unsure-fg decoration-wavy underline-offset-4",
-};
-const CONFIDENCE_TINT: Record<Exclude<ConfidenceLevel, "sure">, string> = {
-  unsure: "rounded-[2px] bg-mt-conf-unsure-bg",
-  "very-unsure": "rounded-[2px] bg-mt-conf-very-unsure-bg",
-};
+// With "Highlight uncertain words" on, uncertain words are underlined and tinted (the
+// underline means they can be found without seeing colours). Off: no marking.
+const UNCERTAIN_CLASS =
+  "rounded-[2px] bg-mt-conf-unsure-bg underline decoration-mt-conf-unsure-fg decoration-dotted decoration-2 underline-offset-4";
 
 interface TranscriptionLinesProps {
   lines: TranscriptionLine[]; // the lines to show (already filtered)
@@ -155,8 +143,8 @@ export function TranscriptionLines({
     setAnnouncement(`Kept "${suggestion.original}" in line ${suggestion.lineN}`);
   }
 
-  // The text of a line: suggested words are highlighted, uncertain words underlined
-  // (and tinted with "Highlight uncertain words" on). Hovering a word shows its confidence.
+  // The text of a line: suggested words are highlighted, uncertain words underlined and
+  // tinted with "Highlight uncertain words" on. Hovering a word shows its confidence.
   function renderLineText(line: TranscriptionLine, lineSuggestions: CorrectionSuggestion[]) {
     const wordStarts = [...line.text.matchAll(/\S+/g)].map((m) => m.index);
     const tooltipBelow = line.n === lines[0]?.n;
@@ -166,24 +154,19 @@ export function TranscriptionLines({
     function word(start: number, text: string) {
       const confidence = line.wordConfidences?.[wordStarts.indexOf(start)];
       if (confidence === undefined) return text;
-      const level = confidenceLevel(confidence);
+      const marked = highlightUncertain && isUncertain(confidence);
       const percent = Math.round(confidence * 100);
       return (
         <span
           key={start}
           className={`group/word relative ${
-            level === "sure"
-              ? "decoration-mt-text-subtle underline-offset-4 hover:underline"
-              : `${WORD_CLASS[level]} ${highlightUncertain ? CONFIDENCE_TINT[level] : ""}`
+            marked
+              ? UNCERTAIN_CLASS
+              : "decoration-mt-text-subtle underline-offset-4 hover:underline"
           }`}
         >
           {text}
-          {level !== "sure" && (
-            <span className="sr-only">
-              {" "}
-              ({level === "unsure" ? "uncertain" : "very uncertain"}, {percent}%)
-            </span>
-          )}
+          {marked && <span className="sr-only"> (uncertain, {percent}%)</span>}
           <span
             aria-hidden="true"
             className={`pointer-events-none invisible absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-mt-sm bg-mt-text px-1.5 py-0.5 text-[11px] font-medium leading-4 text-mt-raised opacity-0 shadow transition-opacity delay-200 group-hover/word:visible group-hover/word:opacity-100 ${
@@ -500,7 +483,7 @@ export function TranscriptionLines({
           />
           = corrected
         </span>
-        <ConfidenceLegend tinted={highlightUncertain} />
+        {highlightUncertain && <ConfidenceLegend />}
         {suggestions.length > 0 && (
           <span>
             <span className="rounded-mt-sm bg-mt-accent-soft px-0.5 text-mt-text shadow-[inset_0_-2px_0_var(--color-mt-accent)]">
@@ -559,24 +542,12 @@ function LineSummary({
   );
 }
 
-function ConfidenceLegend({ tinted }: { tinted: boolean }) {
+function ConfidenceLegend() {
   const uncertain = Math.round(UNCERTAIN_THRESHOLD * 100);
-  const veryUncertain = Math.round(VERY_UNCERTAIN_THRESHOLD * 100);
   return (
-    <>
-      <span title={`${veryUncertain}–${uncertain}% confidence`}>
-        <span className={`${WORD_CLASS.unsure} ${tinted ? CONFIDENCE_TINT.unsure : ""}`}>word</span>{" "}
-        = uncertain
-      </span>
-      <span title={`below ${veryUncertain}% confidence`}>
-        <span
-          className={`${WORD_CLASS["very-unsure"]} ${tinted ? CONFIDENCE_TINT["very-unsure"] : ""}`}
-        >
-          word
-        </span>{" "}
-        = very uncertain
-      </span>
-    </>
+    <span title={`below ${uncertain}% confidence`}>
+      <span className={UNCERTAIN_CLASS}>word</span> = uncertain
+    </span>
   );
 }
 
