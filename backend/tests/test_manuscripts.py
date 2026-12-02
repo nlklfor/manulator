@@ -290,6 +290,22 @@ def test_load_manuscript_pages(fake_supabase):
     )
 
 
+def test_load_transcription_includes_confidence(fake_supabase):
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [
+        {"index": 0, "text": "In nomine", "confidence": 0.9},
+        {"index": 1, "text": "domini", "original_text": "dornini", "confidence": 0.6},
+        {"index": 2, "text": "nostri"},  # old transcription
+    ]
+
+    transcription = manuscript.load_transcription(MANUSCRIPT_ID, "user-1")
+
+    assert transcription.lines == [
+        {"index": 0, "text": "In nomine", "confidence": 0.9},
+        {"index": 1, "text": "domini", "confidence": None},
+        {"index": 2, "text": "nostri", "confidence": None},
+    ]
+
+
 # Replaces the ML service: every request goes to `handler` instead of the network.
 # Returns the list of requests the backend sent, so tests can check them.
 @pytest.fixture
@@ -367,7 +383,16 @@ def test_transcription_is_saved(client, fake_supabase, fake_ml_service):
         **ML_RESULT,
         "data": {
             "Detect Lines": {"lines": [{"index": 0, "bbox": [0, 0, 10, 5]}]},
-            "Transcribe": {"lines": [{"index": 0, "text": "In nomine"}]},
+            "Transcribe": {
+                "lines": [
+                    {
+                        "index": 0,
+                        "text": "In",
+                        "confidence": 0.75,
+                        "char_confidences": [0.9, 0.6],
+                    }
+                ]
+            },
         },
     }
     fake_ml_service(lambda request: httpx.Response(200, json=transcribed))
@@ -379,9 +404,15 @@ def test_transcription_is_saved(client, fake_supabase, fake_ml_service):
     assert response.status_code == 200
     page = fake_supabase.tables["manuscript_files"][0]
     assert page["status"] == "transcribed"
-    # Each line keeps its text and its position on the page
+    # Each line keeps its text, its position on the page and its confidences
     assert page["transcription"] == [
-        {"index": 0, "bbox": [0, 0, 10, 5], "text": "In nomine"}
+        {
+            "index": 0,
+            "bbox": [0, 0, 10, 5],
+            "text": "In",
+            "confidence": 0.75,
+            "char_confidences": [0.9, 0.6],
+        }
     ]
     # The overlay image is kept in the bucket, the row only stores its path
     assert page["overlay_path"].startswith("user-1/overlays/")

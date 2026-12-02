@@ -61,9 +61,7 @@ def run_correction(data: dict, options: dict = None) -> dict:
                     "original": input_line,
                     "corrected": corrected_line,
                     "corrections": corrections,
-                    # Note: No confidence values are added yet
-                    # The confidence must be read from the database
-                    "confidence": 0.0
+                    "confidence": line.get("confidence"),
                 }
             })
 
