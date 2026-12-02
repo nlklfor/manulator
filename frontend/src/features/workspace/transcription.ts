@@ -1,6 +1,6 @@
 import type { TranscribedLine } from "@/features/upload-manuscript/types/upload";
 import type { ProcessResultData } from "./api/process-manuscript";
-import { confidenceLevel, wordConfidences } from "./confidence";
+import { isUncertain, wordConfidences } from "./confidence";
 import type { TranscriptionLine } from "./types";
 
 // Saved lines -> displayed lines, in reading order (the order of the detected lines)
@@ -25,9 +25,7 @@ export function toTranscriptionLines(
             ? Math.round(line.confidence * 100)
             : null,
         wordConfidences: words,
-        lowConfWords: (words ?? []).flatMap((value, i) =>
-          confidenceLevel(value) === "sure" ? [] : [i],
-        ),
+        lowConfWords: (words ?? []).flatMap((value, i) => (isUncertain(value) ? [i] : [])),
         boundary: line.boundary ?? [],
       };
     });

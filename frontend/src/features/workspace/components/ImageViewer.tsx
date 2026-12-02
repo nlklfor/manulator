@@ -3,13 +3,12 @@
 // ImageViewer — left panel of the workspace: shows the scanned page and lets the
 // user zoom in/out, fit the page to the panel and drag it to pan.
 // The outlines of the detected lines are drawn on top of the page. With "Highlight
-// uncertain words" on, the outlines of uncertain lines are amber (very uncertain: red) and
-// thicker, so they stand out without seeing colours.
+// uncertain words" on, the outlines of lines with uncertain words are amber and thicker,
+// so they stand out without seeing colours.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Field, Label, Switch } from "@headlessui/react";
 import { ImageOff, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import type { TranscriptionLine } from "../types";
-import { confidenceLevel, type ConfidenceLevel } from "../confidence";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
@@ -19,16 +18,10 @@ const FIT_PADDING = 24;
 const MIN_NUMBER_GAP = 16;
 const LEFT_END_SHARE = 0.05;
 
-const CONFIDENCE_OUTLINE: Record<
-  Exclude<ConfidenceLevel, "sure">,
-  { color: string; width: number; label: string }
-> = {
-  unsure: { color: "var(--color-mt-conf-unsure-outline)", width: 2.5, label: "uncertain" },
-  "very-unsure": {
-    color: "var(--color-mt-conf-very-unsure-outline)",
-    width: 3.5,
-    label: "very uncertain",
-  },
+const UNCERTAIN_OUTLINE = {
+  color: "var(--color-mt-conf-unsure-outline)",
+  width: 2.5,
+  label: "uncertain",
 };
 
 function medianGap(middles: number[]): number {
@@ -87,8 +80,8 @@ export function ImageViewer({
           if (ys.length < 2) ys = line.boundary.map(([, y]) => y);
           return {
             n: line.n,
-            // Corrected lines and old transcriptions have no confidence
-            level: line.confidence !== null ? confidenceLevel(line.confidence / 100) : null,
+            // Corrected lines and old transcriptions have no uncertain words
+            uncertain: line.lowConfWords.length > 0,
             points: line.boundary.map(([x, y]) => `${x},${y}`).join(" "),
             left,
             middle: (Math.min(...ys) + Math.max(...ys)) / 2,
@@ -200,23 +193,19 @@ export function ImageViewer({
           </Switch>
           <Label className="cursor-pointer text-xs text-mt-text-muted">Line outlines</Label>
         </Field>
-        {highlightUncertain &&
-        showOutlines &&
-        outlined.some((l) => l.level && l.level !== "sure") ? (
+        {highlightUncertain && showOutlines && outlined.some((l) => l.uncertain) ? (
           <span
             aria-label="Outline colours"
             className="ml-auto flex items-center gap-2.5 text-xs text-mt-text-subtle"
           >
-            {Object.values(CONFIDENCE_OUTLINE).map((o) => (
-              <span key={o.label} className="flex items-center gap-1">
-                <span
-                  aria-hidden="true"
-                  className="w-3 rounded-full"
-                  style={{ height: o.width, background: o.color }}
-                />
-                {o.label}
-              </span>
-            ))}
+            <span className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="w-3 rounded-full"
+                style={{ height: UNCERTAIN_OUTLINE.width, background: UNCERTAIN_OUTLINE.color }}
+              />
+              {UNCERTAIN_OUTLINE.label}
+            </span>
           </span>
         ) : (
           <span className="ml-auto text-xs text-mt-text-subtle">Drag to pan</span>
@@ -279,10 +268,7 @@ export function ImageViewer({
                   >
                     {outlined.map((line) => {
                       const isSelected = line.n === selectedN;
-                      const heat =
-                        highlightUncertain && line.level && line.level !== "sure"
-                          ? CONFIDENCE_OUTLINE[line.level]
-                          : null;
+                      const heat = highlightUncertain && line.uncertain ? UNCERTAIN_OUTLINE : null;
                       return (
                         <polygon
                           key={line.n}
