@@ -15,10 +15,10 @@ def test_exactly_the_threshold_is_not_uncertain():
 
 
 def test_uncertain_words_are_unknown_without_matching_confidences():
-    assert uncertain_words({"text": "In"}) is None  # old transcription
+    assert uncertain_words({"text": "In"}) is None  # no numbers
     assert uncertain_words({"text": "In", "char_confidences": [0.1]}) is None
     changed = {"text": "In", "original_text": "Im", "char_confidences": [0.1, 0.1]}
-    assert uncertain_words(changed) is None  # confidences belong to the old text
+    assert uncertain_words(changed) is None  # the numbers belong to the old text
 
 
 def test_for_frontend_drops_the_line_confidence():

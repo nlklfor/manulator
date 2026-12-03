@@ -26,10 +26,10 @@ MODEL_FILE = ML_DIR / "models" / "catmus-finetuned" / "model.mlmodel"  # where i
 
 @dataclass
 class TranscribedLine:
-    """The text of one line and the confidence of each character.
+    """The text of one line and one number for each character.
 
-    There is no confidence for the whole line: an average hides one badly read word
-    among many good ones (#255). The backend marks the uncertain words.
+    The number says how sure Kraken was about the character.
+    There is no number for the whole line. The backend finds the uncertain words.
     """
 
     index: int  # same number as the line image from step 1 (0000.png → 0)

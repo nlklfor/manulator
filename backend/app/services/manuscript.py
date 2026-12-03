@@ -179,7 +179,7 @@ async def process_manuscript(
 
     result = ManuscriptTranscriptResponse.model_validate(response.json())
     save_transcription(page, user_id, result)
-    # The frontend gets the uncertain words, like for a saved page (storage.py)
+    # Add the uncertain words for the frontend (the same as in storage.py)
     if "Transcribe" in result.data:
         transcribed = result.data["Transcribe"]
         transcribed["lines"] = for_frontend(transcribed["lines"])
@@ -359,8 +359,8 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
 
     if not row.get("transcription"):
         raise HTTPException(404, "The manuscript has not been transcribed yet")
-    # Return the lines as a list of dicts with "index", "text" and "uncertain_words"
-    # (None when unknown, e.g. for lines a researcher changed, see confidence.py)
+    # Each line has "index", "text" and "uncertain_words".
+    # uncertain_words is None when we cannot tell (see confidence.py).
     lines = [
         {
             "index": line.get("index"),
@@ -375,13 +375,19 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
     return transcription
 
 
-# This function corrects the transcribed lines of a manuscript using the ML service.
-# The ML service returns the corrected lines, which are saved in the database.
-# correction_plan.lines can name the lines to check ([{"index": 3}, ...]). Empty = all
-# lines. The text always comes from the database, never from the request.
-# Only uncertain words are corrected (confidence.py): lines without them are not sent,
-# and fixes to words the reading model was sure about are dropped. Lines without
-# confidences (old transcriptions, lines a researcher changed) are checked whole.
+# This function asks the correction model to correct the lines.
+# It returns the changes as suggestions and does not save anything.
+# The researcher accepts or rejects each suggestion later.
+#
+# correction_plan.lines can name the lines to check ([{"index": 3}, ...]).
+# If it is empty, all lines are checked.
+# The text always comes from the database, not from the request.
+#
+# How the uncertain words are used (see confidence.py):
+# - A line with no uncertain words is not sent to the model.
+# - The model gets the whole line and corrects it.
+# - We keep only the changes in uncertain words and throw away the others.
+# - If we cannot tell which words are uncertain, we keep all changes.
 async def correct_manuscript(
     manuscript_id: str, correction_plan: ManuscriptCorrectionPlan, user_id: str
 ):
@@ -398,7 +404,7 @@ async def correct_manuscript(
     wanted = {line.get("index") for line in correction_plan.lines}
     if wanted:
         lines = [line for line in lines if line["index"] in wanted]
-    # [] = the model was sure of every word, so there is nothing to fix
+    # [] means Kraken was sure about every word, so the line is not sent
     lines = [line for line in lines if line["uncertain_words"] != []]
     if not lines:
         return ManuscriptCorrectionResponse(
@@ -432,12 +438,13 @@ async def correct_manuscript(
 
     result = ManuscriptCorrectionResponse.model_validate(response.json())
 
-    # Keep only the fixes to uncertain words. The keys are line indexes as text ("0").
+    # Keep only the changes in uncertain words.
+    # The keys are the line numbers as text, for example "0".
     words = {line["index"]: line["uncertain_words"] for line in lines}
     kept = {}
     for key, line_result in result.corrected_lines.items():
         uncertain = words.get(int(key))
-        if uncertain is None:  # no confidences: keep every fix
+        if uncertain is None:  # we cannot tell, so keep all changes
             kept[key] = line_result
         elif fixed := only_uncertain_fixes(line_result, uncertain):
             kept[key] = fixed

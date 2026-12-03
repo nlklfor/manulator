@@ -87,7 +87,7 @@ The answer has one entry per line, keyed by the line `index`. Empty lines are sk
 
 Each correction is one change to a single character. `type` is `substitution`, `deletion` or `insertion`. `start` and `end` are positions in the original line, so the frontend can highlight them. An insertion has `start == end`; the new character goes in at that position.
 
-The backend sends only the lines with uncertain words and keeps only the fixes that touch them (`backend/app/services/confidence.py`).
+The model always gets the whole line. The backend sends only lines with uncertain words. It keeps only the changes in uncertain words and throws away the others. If it cannot tell which words are uncertain, it keeps all changes. See `backend/app/services/confidence.py`.
 
 ## Run the tests
 

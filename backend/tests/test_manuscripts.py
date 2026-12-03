@@ -177,7 +177,7 @@ def test_list_includes_transcription_and_overlay(client, fake_supabase):
     [manuscript] = client.get(URL).json()
 
     assert manuscript["status"] == "transcribed"
-    # Each line comes with its uncertain words (None: this line has no confidences)
+    # Each line has its uncertain words (None: this line has no numbers)
     assert manuscript["transcription"] == [
         {"index": 0, "text": "In nomine", "uncertain_words": None}
     ]
@@ -307,8 +307,8 @@ def test_load_transcription_includes_uncertain_words(fake_supabase):
 
     transcription = manuscript.load_transcription(MANUSCRIPT_ID, "user-1")
 
-    # No line confidence any more; lines changed by a researcher or without
-    # confidences have unknown uncertain words (None)
+    # There is no number for the whole line any more.
+    # None: we cannot tell (the line was changed, or it has no numbers)
     assert transcription.lines == [
         {
             "index": 0,
@@ -428,7 +428,7 @@ def test_transcription_is_saved(client, fake_supabase, fake_ml_service):
             "char_confidences": [0.9, 0.6],
         }
     ]
-    # The frontend gets the uncertain words instead of the line confidence
+    # The frontend gets the uncertain words, not a number for the whole line
     [line] = response.json()["data"]["Transcribe"]["lines"]
     assert "confidence" not in line
     assert line["uncertain_words"] == []  # 0.9 and 0.6 are both above 0.5
@@ -877,7 +877,7 @@ def test_correction_of_unknown_lines_does_not_call_the_ml_service(
     assert requests == []
 
 
-# "dornini nostri": the reading model was unsure about "dornini" (0.3), sure of "nostri"
+# "dornini nostri": Kraken was unsure about "dornini" (0.3) and sure about "nostri"
 UNSURE_LINE = {
     "index": 0,
     "text": "dornini nostri",
@@ -886,7 +886,7 @@ UNSURE_LINE = {
 }
 SURE_LINE = {"index": 1, "text": "Amen", "char_confidences": [0.9, 0.9, 0.9, 0.9]}
 
-# The correction model fixes "dornini" -> "domini" and "nostri" -> "nostra"
+# The correction model changes "dornini" -> "domini" and "nostri" -> "nostra"
 FIXED_BOTH_WORDS = {
     **CORRECTION_RESULT,
     "corrected_lines": {
@@ -936,7 +936,7 @@ def test_correction_skips_lines_without_uncertain_words(
 
     assert response.status_code == 200
     [sent] = requests
-    # Only the text is sent, not the confidences
+    # Only the text is sent, not the numbers
     assert json.loads(sent.read())["lines"] == [{"index": 0, "text": "dornini nostri"}]
 
 
@@ -950,7 +950,7 @@ def test_correction_keeps_only_fixes_to_uncertain_words(
 
     assert response.status_code == 200
     line = response.json()["corrected_lines"]["0"]
-    # "nostri" was read with confidence, so its fix is dropped
+    # Kraken was sure about "nostri", so the change to it is thrown away
     assert line["corrected"] == "domini nostri"
     assert [fix["start"] for fix in line["corrections"]] == [2, 3]
 
@@ -958,7 +958,7 @@ def test_correction_keeps_only_fixes_to_uncertain_words(
 def test_correction_keeps_all_fixes_without_confidences(
     client, three_lines, fake_ml_service
 ):
-    # three_lines is an old transcription: no confidences, so nothing is filtered
+    # three_lines has no numbers, so all changes are kept
     fake_ml_service(lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS))
 
     response = correct(client, [])
