@@ -97,7 +97,8 @@ class ManuscriptResponse(UploadResponse):
     status: str  # status of the first file, e.g. "uploaded"
     created_at: datetime
     # Filled once the page is transcribed, otherwise None
-    transcription: list[dict] | None = None  # lines: index, text, bbox, ...
+    # lines: index, text, bbox, char_confidences, uncertain_words (see confidence.py)
+    transcription: list[dict] | None = None
     overlay_url: str | None = None  # page with the lines drawn on it, valid 1 day
     # Filled once the page is translated: {"type": "full", "lines": [{"index", "text"}]}
     translation: dict | None = None

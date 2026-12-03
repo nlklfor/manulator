@@ -61,7 +61,6 @@ def run_correction(data: dict, options: dict = None) -> dict:
                     "original": input_line,
                     "corrected": corrected_line,
                     "corrections": corrections,
-                    "confidence": line.get("confidence"),
                 }
             })
 

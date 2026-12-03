@@ -7,14 +7,14 @@ from services.transcription import MODEL_FILE, TranscribedLine, read_line, save_
 
 
 def test_save_as_json_keeps_order_and_special_letters(tmp_path):
-    lines = [TranscribedLine(0, "comitibus Gallo"), TranscribedLine(1, "Kö", 0.75, [0.9, 0.6])]
+    lines = [TranscribedLine(0, "comitibus Gallo"), TranscribedLine(1, "Kö", [0.9, 0.6])]
 
     path = save_as_json(lines, tmp_path / "page1" / "transcription.json")
 
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved == [
-        {"index": 0, "text": "comitibus Gallo", "confidence": None, "char_confidences": []},
-        {"index": 1, "text": "Kö", "confidence": 0.75, "char_confidences": [0.9, 0.6]},
+        {"index": 0, "text": "comitibus Gallo", "char_confidences": []},
+        {"index": 1, "text": "Kö", "char_confidences": [0.9, 0.6]},
     ]
 
 
