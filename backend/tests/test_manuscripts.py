@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 from typing import Any
@@ -792,8 +793,15 @@ def test_summary_is_saved_and_marks_page_summarized(
         "summary": "A sale of a field.",
         "status": "summarized",
     }
-    # The translated lines are sent in reading order, as one text
-    assert json.loads(requests[0].content) == {"text": "We, the abbess, sell a field."}
+    # The translated lines are sent in reading order, as one text, with the
+    # transcription, the manuscript's classes and the page image
+    assert json.loads(requests[0].content) == {
+        "text": "We, the abbess, sell a field.",
+        "original": "In nomine domini",
+        "details": {"Document type": "Religious"},
+        "image": base64.b64encode(b"png bytes").decode(),
+        "image_type": "image/png",
+    }
     assert transcribed_page["status"] == "summarized"
     [entry] = client.get(URL).json()
     assert entry["summary"] == "A sale of a field."
