@@ -1,9 +1,10 @@
 from services.correction import run_correction
 from services.segmentation import run_segmentation
+from services.summarization import summarize_text
 from services.transcription import run_transcription
 from services.translation import run_translation
 
-
+# The task specifies the action to run, the data to process and any additional options
 class Task:
     # Data might be an image, text or any other type of data that the task will process
     # options is a dictionary that can contain any additional parameters such as
@@ -21,16 +22,6 @@ class Task:
         }
         self.data = data
 
-        # Define the dependencies for each action.
-        # For example, "Transcribe" depends on "Detect Lines" being completed first.
-        self.dependencies = {
-            "Detect Lines": [],
-            "Transcribe": ["Detect Lines"],
-            "Correct": ["Detect Lines", "Transcribe"],
-            "Translate": ["Detect Lines", "Transcribe"],
-            "Summarize": ["Detect Lines", "Transcribe", "Translate"]
-        }
-
 
 # runs the pipeline for a given task, including its dependencies
 class Pipeline:
@@ -42,34 +33,28 @@ class Pipeline:
             "Transcribe": run_transcription,
             "Correct": run_correction,
             "Translate": run_translation,
-            "Summarize": None
+            "Summarize": summarize_text
         }
 
     # run the action specified in the task, along with its dependencies
     def run(self):
         # if input in task matches exactly one of the actions, run that action
         result = {}
-        if self.task.input in self.actions:
-            # check dependencies for the action, if any
-            dependencies = self.task.dependencies[self.task.input]
+        if self.task.input not in self.actions:
+            raise ValueError(f"Unknown action: {self.task.input}")
 
-            # the final action to run is the one specified in the task
-            action_func = self.actions[self.task.input]
+        # the only dependent steps are Detect Lines and Transcribe
+        # Those two steps are always runed together
+        if self.task.input == "Transcribe":
+            # run Detect Lines first
+            result["Detect Lines"] = self.actions["Detect Lines"](self.task.data, self.task.options)
 
-            if (self.task.options or {}).get("skip_dependencies"):
-                print(f"Skipping dependencies for action: {self.task.input}")
-            else:
-                # run all dependencies first
-                for dependency in dependencies:
-                    if dependency in self.actions:
-                        dep_func = self.actions[dependency]
-                        print(f"Running dependency: {dependency}")
-                        result[dependency] = dep_func(self.task.data, self.task.options)
-                    else:
-                        raise ValueError(f"Unknown dependency: {dependency}")
+        # the final action to run is the one specified in the task
+        action_func = self.actions[self.task.input]
 
-            print(f"Running action: {self.task.input}")
-            result[self.task.input] = action_func(self.task.data, self.task.options)
+        print(f"Running action: {self.task.input}")
+        # save the result of the action in the result dictionary,
+        # using the action name as the key
+        result[self.task.input] = action_func(self.task.data, self.task.options)
 
         return result
-
