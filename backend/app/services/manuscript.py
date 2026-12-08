@@ -8,6 +8,7 @@ from fastapi import HTTPException, UploadFile
 from postgrest import APIError
 from storage3.utils import StorageException
 
+from app.classes import CLASS_FIELDS
 from app.config import settings
 from app.schemas.manuscript import (
     LineCorrectionResponse,
@@ -541,27 +542,52 @@ def save_page(manuscript_id: str, user_id: str, changes: dict) -> None:
         ) from error
 
 
-# Summarizes the saved translation with the ML service (same model as the classifier),
-# saves the summary and marks the page "summarized".
+# Summarizes the page with the ML service (same model as the classifier), saves the
+# summary and marks the page "summarized". The model gets the translation, the
+# transcription, the page image and the manuscript's classes, and checks its own
+# summary against them.
 async def summarize_manuscript(
     manuscript_id: str, user_id: str
 ) -> ManuscriptSummaryResponse:
-    page = load_first_page(manuscript_id, user_id, "translation")
+    page = load_first_page(manuscript_id, user_id, "transcription, translation")
     translation = page.get("translation") or {}
     lines = sorted(translation.get("lines") or [], key=lambda line: line["index"])
     text = " ".join(line["text"].strip() for line in lines if line.get("text"))
     if not text:
         raise HTTPException(409, "The page has not been translated yet.")
 
-    async with httpx.AsyncClient(timeout=300.0) as client:
+    transcription = sorted(
+        page.get("transcription") or [], key=lambda line: line["index"]
+    )
+    request = {
+        "text": text,
+        # one line per line of the page, with the user's corrections
+        "original": "\n".join(
+            line["text"].strip() for line in transcription if line.get("text")
+        ),
+        "details": load_classes(manuscript_id, user_id),
+    }
+    try:
+        image = load_manuscript_pages(manuscript_id, user_id)
+        request["image"] = base64.b64encode(image.image_bytes).decode()
+        request["image_type"] = image.content_type
+    except HTTPException as error:  # the text alone still gives a summary
+        logger.warning("Summarizing without the page image: %s", error.detail)
+
+    # The model is called up to 5 times (write, check, correct, check, correct)
+    async with httpx.AsyncClient(timeout=600.0) as client:
         try:
             response = await client.post(
                 f"{settings.ml_service_url}/api/process-manuscripts/summarize",
-                json={"text": text},
+                json=request,
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            logger.warning("Summarizing the page failed: %s", exc)
+            # The ML service's own message (e.g. Gemini's error) is in the body
+            detail = ""
+            if isinstance(exc, httpx.HTTPStatusError):
+                detail = exc.response.text[:500]
+            logger.warning("Summarizing the page failed: %s %s", exc, detail)
             raise HTTPException(502, "Could not summarize the page.") from exc
 
     summary = str(response.json().get("summary") or "").strip()
@@ -571,3 +597,25 @@ async def summarize_manuscript(
     return ManuscriptSummaryResponse(
         manuscript_id=manuscript_id, summary=summary, status="summarized"
     )
+
+
+# The manuscript's classes that are filled in, e.g. {"Document type": "Charter"}
+def load_classes(manuscript_id: str, user_id: str) -> dict[str, str]:
+    try:
+        rows = (
+            get_admin_client()
+            .table("manuscripts")
+            .select(", ".join(CLASS_FIELDS))
+            .eq("id", manuscript_id)
+            .eq("owner_id", user_id)
+            .execute()
+        ).data
+    except APIError as error:  # the summary works without them
+        logger.warning("Could not read the manuscript's classes: %s", error)
+        return {}
+    row = rows[0] if rows else {}
+    return {
+        name.replace("_", " ").capitalize(): str(row[name])
+        for name in CLASS_FIELDS
+        if row.get(name)
+    }

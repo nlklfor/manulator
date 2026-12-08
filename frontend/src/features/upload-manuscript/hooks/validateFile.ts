@@ -3,7 +3,8 @@ import type { UploadError } from "../types/upload";
 // Any image (JPG, PNG, TIFF, WebP, BMP, JPEG 2000...) or a PDF. Images that browsers cannot
 // show, such as TIFF, are converted to PNG by the backend; of a PDF only the first page is kept.
 export const ACCEPTED_FILE_TYPES = ["image/*", "application/pdf", ".tif", ".tiff", ".jp2"];
-export const ACCEPTED_FILE_HINT = "Images (JPG, PNG, TIFF…) or PDF · up to 20 MB per file";
+export const ACCEPTED_FILE_HINT =
+  "Images (JPG, PNG, TIFF…) or PDF (first page only) · up to 20 MB per file";
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
 // Some browsers send no type for these, so they are recognised by their extension
 const IMAGE_EXTENSIONS = ["tif", "tiff", "jp2", "j2k", "jpf", "jpx", "bmp", "webp", "avif"];

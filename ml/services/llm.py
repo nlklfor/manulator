@@ -1,7 +1,8 @@
 """Ask a language model a question and get the answer in a fixed format.
 
 Used by the classifier (services/classification.py: question + page image) and the
-summarizer (services/summarization.py: question + translated text).
+summarizer (services/summarization.py: transcription, translation and page image; a second
+call checks the summary).
 The answer must fit a pydantic model, e.g. Classification: every field is a string,
 and a Literal field may only take one of its allowed values.
 

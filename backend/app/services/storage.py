@@ -14,7 +14,7 @@ from app.schemas.manuscript import (
     PageClasses,
     UploadResponse,
 )
-from app.services.bucket import delete_file, get_file_urls, upload_file
+from app.services.bucket import EXTENSIONS, delete_file, get_file_urls, upload_file
 from app.services.confidence import for_frontend
 from app.services.database import get_admin_client
 from app.services.images import PageError, content_type_of, is_supported, to_page_image
@@ -95,7 +95,7 @@ def save_upload(
         raise HTTPException(422, str(error)) from error
     if stored_type != content_type:
         content_type, size = stored_type, len(data)
-        filename = Path(filename).stem + ".png"
+        filename = Path(filename).stem + EXTENSIONS[stored_type]
 
     # No compression: it can blur handwriting and hurt text recognition
     try:

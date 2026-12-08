@@ -1,4 +1,5 @@
-export type UploadErrorReason = "invalid-type" | "file-too-large";
+// "rejected": the backend refused the file, e.g. a text file renamed to .png
+export type UploadErrorReason = "invalid-type" | "file-too-large" | "rejected";
 // Pages move through uploading → uploaded → transcribing → transcribed → corrected
 // → translating → translated → summarizing → summarized. The backend saves the finished
 // steps; the "…ing" steps are shown while a step runs.

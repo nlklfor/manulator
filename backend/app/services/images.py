@@ -5,8 +5,10 @@ from PIL import Image, UnidentifiedImageError
 
 from app.services.pdf import PdfError, first_page_to_png
 
-# Browsers can show these, and the models can read them: they are kept as they are
-WEB_TYPES = {"image/jpeg", "image/png", "image/webp"}
+# Browsers can show these, and the models can read them: they are kept as they are.
+# The value is the format Pillow finds when it reads such a file.
+WEB_TYPES = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+WEB_TYPE_OF_FORMAT = {fmt: content_type for content_type, fmt in WEB_TYPES.items()}
 
 
 class PageError(Exception):
@@ -29,7 +31,7 @@ def is_supported(content_type: str) -> bool:
 # and the first page of a PDF become PNG: lossless, so thin pen strokes stay sharp.
 def to_page_image(data: bytes, content_type: str) -> tuple[bytes, str]:
     if content_type in WEB_TYPES:
-        return data, content_type
+        return data, check_web_image(data)
     if content_type == "application/pdf":
         try:
             return first_page_to_png(data), "image/png"
@@ -48,3 +50,19 @@ def to_page_image(data: bytes, content_type: str) -> tuple[bytes, str]:
     except (UnidentifiedImageError, OSError, ValueError) as error:
         raise PageError("Could not read the image. It may be damaged.") from error
     return out.getvalue(), "image/png"
+
+
+# The browser's type only comes from the file name, so "notes.txt" renamed to
+# "page.png" would arrive as image/png. Pillow reads the bytes themselves: a file that
+# is not really an image is refused. A real image with the wrong name (a JPEG called
+# .png) is kept, with the type of what it really is. Returns that type.
+def check_web_image(data: bytes) -> str:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            found = image.format
+            image.verify()  # reads the whole file and fails if it is broken
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as error:
+        raise PageError("This file is not a valid image or PDF.") from error
+    if found not in WEB_TYPE_OF_FORMAT:
+        raise PageError("This file is not a valid image or PDF.")
+    return WEB_TYPE_OF_FORMAT[found]
