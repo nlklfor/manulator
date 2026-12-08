@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" font-family="sans-serif" font-size="12">
+<rect width="520" height="360" fill="white"/>
+<text x="260.0" y="18" text-anchor="middle" font-size="14">Kraken: confidence vs. really right (each character)</text>
+<line x1="60" x2="500" y1="310.0" y2="310.0" stroke="#e5e5e5"/>
+<text x="54" y="314.0" text-anchor="end">0%</text>
+<line x1="60" x2="500" y1="254.0" y2="254.0" stroke="#e5e5e5"/>
+<text x="54" y="258.0" text-anchor="end">20%</text>
+<line x1="60" x2="500" y1="198.0" y2="198.0" stroke="#e5e5e5"/>
+<text x="54" y="202.0" text-anchor="end">40%</text>
+<line x1="60" x2="500" y1="142.0" y2="142.0" stroke="#e5e5e5"/>
+<text x="54" y="146.0" text-anchor="end">60%</text>
+<line x1="60" x2="500" y1="86.0" y2="86.0" stroke="#e5e5e5"/>
+<text x="54" y="90.0" text-anchor="end">80%</text>
+<line x1="60" x2="500" y1="30.0" y2="30.0" stroke="#e5e5e5"/>
+<text x="54" y="34.0" text-anchor="end">100%</text>
+<rect x="63.0" y="193.33333333333331" width="38.0" height="116.66666666666667" fill="#4a6fa5"/>
+<text x="82.0" y="326" text-anchor="middle">0.0</text>
+<rect x="107.0" y="220.09478672985782" width="38.0" height="89.90521327014218" fill="#4a6fa5"/>
+<text x="126.0" y="326" text-anchor="middle">0.1</text>
+<rect x="151.0" y="196.8994052236876" width="38.0" height="113.10059477631239" fill="#4a6fa5"/>
+<text x="170.0" y="326" text-anchor="middle">0.2</text>
+<rect x="195.0" y="174.99790004199917" width="38.0" height="135.00209995800083" fill="#4a6fa5"/>
+<text x="214.0" y="326" text-anchor="middle">0.3</text>
+<rect x="239.0" y="156.27195836044243" width="38.0" height="153.72804163955757" fill="#4a6fa5"/>
+<text x="258.0" y="326" text-anchor="middle">0.4</text>
+<rect x="283.0" y="139.7915283494888" width="38.0" height="170.2084716505112" fill="#4a6fa5"/>
+<text x="302.0" y="326" text-anchor="middle">0.5</text>
+<rect x="327.0" y="117.00281545943179" width="38.0" height="192.9971845405682" fill="#4a6fa5"/>
+<text x="346.0" y="326" text-anchor="middle">0.6</text>
+<rect x="371.0" y="90.57332863116531" width="38.0" height="219.4266713688347" fill="#4a6fa5"/>
+<text x="390.0" y="326" text-anchor="middle">0.7</text>
+<rect x="415.0" y="66.88848200492075" width="38.0" height="243.11151799507925" fill="#4a6fa5"/>
+<text x="434.0" y="326" text-anchor="middle">0.8</text>
+<rect x="459.0" y="35.832233358959115" width="38.0" height="274.1677666410409" fill="#4a6fa5"/>
+<text x="478.0" y="326" text-anchor="middle">0.9</text>
+<line x1="60" y1="310" x2="500" y2="30" stroke="#c0392b" stroke-dasharray="5,4"/>
+<text x="280.0" y="352" text-anchor="middle">Kraken's confidence (groups of 0.1)</text>
+<text x="14" y="170.0" text-anchor="middle" transform="rotate(-90 14 170.0)">Share really right</text>
+</svg>
