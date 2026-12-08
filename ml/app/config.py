@@ -30,6 +30,14 @@ class Settings(BaseSettings):
     # (see services/classification.py)
     classifier_model: str = "claude-haiku-5-5"
 
+    # How often a second call of that model checks a summary and the summary is corrected
+    # (SUMMARY_REVIEW_ROUNDS in ml/.env; 0 = no check). See services/summarization.py
+    summary_review_rounds: int = 2
+
+    # Another model to check the summaries (SUMMARY_CHECKER_MODEL in ml/.env), e.g. claude-haiku-5-5;
+    # empty = the same model as CLASSIFIER_MODEL. A different model finds more errors
+    summary_checker_model: str | None = None
+
     # The correction model that fixes OCR errors in the transcribed text (CORRECTION_MODEL in ml/.env)
     correction_model: str = "RomanoAISPEC/byt5-small-latin-correction_v4"
 

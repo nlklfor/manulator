@@ -1,7 +1,8 @@
 "use client";
 
-// SummaryPanel — a short English summary of the translated page, made by the language
-// model set in the ML service. The backend saves it, so it is still there after a reload.
+// SummaryPanel — an English summary of the page, made by the language model set in the
+// ML service from the translation, the transcription and the page image, and checked
+// by a second call of the model. The backend saves it, so it is still there after a reload.
 import { CircleAlert, ScrollText } from "lucide-react";
 
 interface SummaryPanelProps {
@@ -48,7 +49,9 @@ export function SummaryPanel({
             aria-hidden="true"
           />
           <p className="text-sm font-medium text-mt-text">Summarizing…</p>
-          <p className="text-xs text-mt-text-subtle">This can take a minute.</p>
+          <p className="text-xs text-mt-text-subtle">
+            This can take a few minutes: the summary is checked against the page and corrected.
+          </p>
         </div>
       ) : (
         <div className="flex flex-1 flex-col gap-3 overflow-auto p-4">
@@ -65,7 +68,7 @@ export function SummaryPanel({
           )}
 
           {summary ? (
-            <p lang="en" className="text-[15px] leading-7 text-mt-text">
+            <p lang="en" className="whitespace-pre-line text-[15px] leading-7 text-mt-text">
               {summary}
             </p>
           ) : (
@@ -79,7 +82,8 @@ export function SummaryPanel({
                     Summarize the translation
                   </strong>
                   <span className="max-w-xs text-xs text-mt-text-muted">
-                    A short summary: what kind of text it is, who is involved, what, where and when.
+                    What kind of text it is, who is involved, what, where and when, checked against
+                    the page.
                   </span>
                   <button
                     type="button"
