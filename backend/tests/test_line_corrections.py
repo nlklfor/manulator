@@ -40,12 +40,18 @@ def test_correction_is_saved_and_returned(client, transcribed):
     [entry] = client.get(URL).json()
     assert entry["status"] == "corrected"
     assert entry["transcription"] == [
-        {"index": 0, "text": "In nomine", "bbox": [0, 0, 10, 5]},
+        {
+            "index": 0,
+            "text": "In nomine",
+            "bbox": [0, 0, 10, 5],
+            "uncertain_words": None,
+        },
         {
             "index": 1,
             "text": "domini nostri",
             "bbox": [0, 6, 10, 11],
             "original_text": "dornini nostri",
+            "uncertain_words": None,
         },
     ]
 

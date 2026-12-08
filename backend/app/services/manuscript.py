@@ -8,6 +8,7 @@ from fastapi import HTTPException, UploadFile
 from postgrest import APIError
 from storage3.utils import StorageException
 
+from app.classes import CLASS_FIELDS
 from app.config import settings
 from app.schemas.manuscript import (
     LineCorrectionResponse,
@@ -21,6 +22,7 @@ from app.schemas.manuscript import (
     TranslationPlan,
 )
 from app.services.bucket import delete_file, download_file, upload_file
+from app.services.confidence import for_frontend, only_uncertain_fixes, uncertain_words
 from app.services.database import get_admin_client
 from app.services.images import PageError, content_type_of, is_supported, to_page_image
 
@@ -178,6 +180,10 @@ async def process_manuscript(
 
     result = ManuscriptTranscriptResponse.model_validate(response.json())
     save_transcription(page, user_id, result)
+    # Add the uncertain words for the frontend (the same as in storage.py)
+    if "Transcribe" in result.data:
+        transcribed = result.data["Transcribe"]
+        transcribed["lines"] = for_frontend(transcribed["lines"])
     return result
 
 
@@ -354,30 +360,35 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
 
     if not row.get("transcription"):
         raise HTTPException(404, "The manuscript has not been transcribed yet")
-    # Return the lines as a list of dicts with "index", "text" and "confidence".
-    # Corrected lines get no confidence because the text is not Kraken's anymore.
-    lines = []
-    for line in row["transcription"]:
-        if not line.get("text"):
-            continue
-        corrected = line.get("original_text") is not None
-        lines.append(
-            {
-                "index": line.get("index"),
-                "text": line.get("text"),
-                "confidence": None if corrected else line.get("confidence"),
-            }
-        )
+    # Each line has "index", "text" and "uncertain_words".
+    # uncertain_words is None when we cannot tell (see confidence.py).
+    lines = [
+        {
+            "index": line.get("index"),
+            "text": line.get("text"),
+            "uncertain_words": uncertain_words(line),
+        }
+        for line in row["transcription"]
+        if line.get("text")
+    ]
 
     transcription = Transcription(manuscript_id=manuscript_id, lines=lines)
     return transcription
 
 
-# This function corrects the transcribed lines of a manuscript using the ML service.
-# The ML service returns the corrected lines, which are saved in the database.
-# correction_plan.lines can name the lines to check ([{"index": 3}, ...]); the frontend
-# sends the lines with uncertain words. Empty = all lines. The text always comes from
-# the database, never from the request.
+# This function asks the correction model to correct the lines.
+# It returns the changes as suggestions and does not save anything.
+# The researcher accepts or rejects each suggestion later.
+#
+# correction_plan.lines can name the lines to check ([{"index": 3}, ...]).
+# If it is empty, all lines are checked.
+# The text always comes from the database, not from the request.
+#
+# How the uncertain words are used (see confidence.py):
+# - A line with no uncertain words is not sent to the model.
+# - The model gets the whole line and corrects it.
+# - We keep only the changes in uncertain words and throw away the others.
+# - If we cannot tell which words are uncertain, we keep all changes.
 async def correct_manuscript(
     manuscript_id: str, correction_plan: ManuscriptCorrectionPlan, user_id: str
 ):
@@ -394,6 +405,8 @@ async def correct_manuscript(
     wanted = {line.get("index") for line in correction_plan.lines}
     if wanted:
         lines = [line for line in lines if line["index"] in wanted]
+    # [] means Kraken was sure about every word, so the line is not sent
+    lines = [line for line in lines if line["uncertain_words"] != []]
     if not lines:
         return ManuscriptCorrectionResponse(
             manuscript_id=manuscript_id,
@@ -404,7 +417,7 @@ async def correct_manuscript(
 
     data = {
         "manuscript_id": manuscript_id,
-        "lines": lines,
+        "lines": [{"index": line["index"], "text": line["text"]} for line in lines],
         "plan": correction_plan.plan,
         "type": correction_plan.type,
     }
@@ -425,6 +438,18 @@ async def correct_manuscript(
             ) from exc
 
     result = ManuscriptCorrectionResponse.model_validate(response.json())
+
+    # Keep only the changes in uncertain words.
+    # The keys are the line numbers as text, for example "0".
+    words = {line["index"]: line["uncertain_words"] for line in lines}
+    kept = {}
+    for key, line_result in result.corrected_lines.items():
+        uncertain = words.get(int(key))
+        if uncertain is None:  # we cannot tell, so keep all changes
+            kept[key] = line_result
+        elif fixed := only_uncertain_fixes(line_result, uncertain):
+            kept[key] = fixed
+    result.corrected_lines = kept
 
     return result
 
@@ -517,27 +542,52 @@ def save_page(manuscript_id: str, user_id: str, changes: dict) -> None:
         ) from error
 
 
-# Summarizes the saved translation with the ML service (same model as the classifier),
-# saves the summary and marks the page "summarized".
+# Summarizes the page with the ML service (same model as the classifier), saves the
+# summary and marks the page "summarized". The model gets the translation, the
+# transcription, the page image and the manuscript's classes, and checks its own
+# summary against them.
 async def summarize_manuscript(
     manuscript_id: str, user_id: str
 ) -> ManuscriptSummaryResponse:
-    page = load_first_page(manuscript_id, user_id, "translation")
+    page = load_first_page(manuscript_id, user_id, "transcription, translation")
     translation = page.get("translation") or {}
     lines = sorted(translation.get("lines") or [], key=lambda line: line["index"])
     text = " ".join(line["text"].strip() for line in lines if line.get("text"))
     if not text:
         raise HTTPException(409, "The page has not been translated yet.")
 
-    async with httpx.AsyncClient(timeout=300.0) as client:
+    transcription = sorted(
+        page.get("transcription") or [], key=lambda line: line["index"]
+    )
+    request = {
+        "text": text,
+        # one line per line of the page, with the user's corrections
+        "original": "\n".join(
+            line["text"].strip() for line in transcription if line.get("text")
+        ),
+        "details": load_classes(manuscript_id, user_id),
+    }
+    try:
+        image = load_manuscript_pages(manuscript_id, user_id)
+        request["image"] = base64.b64encode(image.image_bytes).decode()
+        request["image_type"] = image.content_type
+    except HTTPException as error:  # the text alone still gives a summary
+        logger.warning("Summarizing without the page image: %s", error.detail)
+
+    # The model is called up to 5 times (write, check, correct, check, correct)
+    async with httpx.AsyncClient(timeout=600.0) as client:
         try:
             response = await client.post(
                 f"{settings.ml_service_url}/api/process-manuscripts/summarize",
-                json={"text": text},
+                json=request,
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            logger.warning("Summarizing the page failed: %s", exc)
+            # The ML service's own message (e.g. Gemini's error) is in the body
+            detail = ""
+            if isinstance(exc, httpx.HTTPStatusError):
+                detail = exc.response.text[:500]
+            logger.warning("Summarizing the page failed: %s %s", exc, detail)
             raise HTTPException(502, "Could not summarize the page.") from exc
 
     summary = str(response.json().get("summary") or "").strip()
@@ -547,3 +597,25 @@ async def summarize_manuscript(
     return ManuscriptSummaryResponse(
         manuscript_id=manuscript_id, summary=summary, status="summarized"
     )
+
+
+# The manuscript's classes that are filled in, e.g. {"Document type": "Charter"}
+def load_classes(manuscript_id: str, user_id: str) -> dict[str, str]:
+    try:
+        rows = (
+            get_admin_client()
+            .table("manuscripts")
+            .select(", ".join(CLASS_FIELDS))
+            .eq("id", manuscript_id)
+            .eq("owner_id", user_id)
+            .execute()
+        ).data
+    except APIError as error:  # the summary works without them
+        logger.warning("Could not read the manuscript's classes: %s", error)
+        return {}
+    row = rows[0] if rows else {}
+    return {
+        name.replace("_", " ").capitalize(): str(row[name])
+        for name in CLASS_FIELDS
+        if row.get(name)
+    }

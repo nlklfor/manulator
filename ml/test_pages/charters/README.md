@@ -2,6 +2,8 @@
 
 Eight whole pages of Latin charters, 1291–1462, to develop, test and demo the transcribe feature (#79). Each page comes with its correct text, so we can measure how well the pipeline reads it.
 
+> **Note:** the pages were chosen and the CER below measured with the first pipeline (Kraken finds the lines, PyLaia HOME-Alcar reads them). The app now reads the lines with a fine-tuned Kraken model instead: see [docs/research/htr-finetuning.md](../../../docs/research/htr-finetuning.md).
+
 ## Why these pages
 
 - **Latin charters, about 1250–1450, Western/Central Europe.** This is where our reading model works: PyLaia HOME-Alcar was trained on charters of this period and reached 8.6% CER on charter lines in spike #22.
@@ -50,7 +52,7 @@ The dataset's PageXML keeps the scribe's abbreviations (`Univˀsis ꝫ singl̄is
 
 ## How the CER was measured
 
-Same rules as spike #22 (see `docs/ai-model-research.md`, sections 7 and 10):
+Same rules as spike #22 (see [docs/research/ai-model-research.md](../../../docs/research/ai-model-research.md), sections 7 and 10):
 
 - full pipeline: Kraken (default line finder) + PyLaia HOME-Alcar, without language model, run on a MacBook Air
 - the text of the whole page is compared with the correct text of the whole page

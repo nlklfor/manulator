@@ -15,6 +15,7 @@ from app.schemas.manuscript import (
     UploadResponse,
 )
 from app.services.bucket import EXTENSIONS, delete_file, get_file_urls, upload_file
+from app.services.confidence import for_frontend
 from app.services.database import get_admin_client
 from app.services.images import PageError, content_type_of, is_supported, to_page_image
 from app.services.sharing import get_usernames
@@ -220,7 +221,7 @@ def list_manuscripts(user_id: str) -> list[ManuscriptResponse]:
             size=file["size_bytes"],
             status=file["status"],
             url=urls.get(file["storage_path"], ""),
-            transcription=file.get("transcription"),
+            transcription=for_frontend(file.get("transcription")),
             overlay_url=urls.get(file.get("overlay_path") or ""),
             translation=file.get("translation"),
             summary=file.get("summary"),

@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 from typing import Any
@@ -217,7 +218,10 @@ def test_list_includes_transcription_and_overlay(client, fake_supabase):
     [manuscript] = client.get(URL).json()
 
     assert manuscript["status"] == "transcribed"
-    assert manuscript["transcription"] == [{"index": 0, "text": "In nomine"}]
+    # Each line has its uncertain words (None: this line has no numbers)
+    assert manuscript["transcription"] == [
+        {"index": 0, "text": "In nomine", "uncertain_words": None}
+    ]
     assert manuscript["overlay_url"] == "https://temporary-link/user-1/overlays/a.jpg"
 
 
@@ -330,19 +334,30 @@ def test_load_manuscript_pages(fake_supabase):
     )
 
 
-def test_load_transcription_includes_confidence(fake_supabase):
+def test_load_transcription_includes_uncertain_words(fake_supabase):
     fake_supabase.tables["manuscript_files"][0]["transcription"] = [
-        {"index": 0, "text": "In nomine", "confidence": 0.9},
-        {"index": 1, "text": "domini", "original_text": "dornini", "confidence": 0.6},
+        {"index": 0, "text": "In", "confidence": 0.65, "char_confidences": [0.9, 0.4]},
+        {
+            "index": 1,
+            "text": "domini",
+            "original_text": "dornini",
+            "char_confidences": [0.9, 0.9, 0.3, 0.9, 0.9, 0.9, 0.9],
+        },
         {"index": 2, "text": "nostri"},  # old transcription
     ]
 
     transcription = manuscript.load_transcription(MANUSCRIPT_ID, "user-1")
 
+    # There is no number for the whole line any more.
+    # None: we cannot tell (the line was changed, or it has no numbers)
     assert transcription.lines == [
-        {"index": 0, "text": "In nomine", "confidence": 0.9},
-        {"index": 1, "text": "domini", "confidence": None},
-        {"index": 2, "text": "nostri", "confidence": None},
+        {
+            "index": 0,
+            "text": "In",
+            "uncertain_words": [{"start": 0, "end": 2, "confidence": 0.4}],
+        },
+        {"index": 1, "text": "domini", "uncertain_words": None},
+        {"index": 2, "text": "nostri", "uncertain_words": None},
     ]
 
 
@@ -454,6 +469,10 @@ def test_transcription_is_saved(client, fake_supabase, fake_ml_service):
             "char_confidences": [0.9, 0.6],
         }
     ]
+    # The frontend gets the uncertain words, not a number for the whole line
+    [line] = response.json()["data"]["Transcribe"]["lines"]
+    assert "confidence" not in line
+    assert line["uncertain_words"] == []  # 0.9 and 0.6 are both above 0.5
     # The overlay image is kept in the bucket, the row only stores its path
     assert page["overlay_path"].startswith("user-1/overlays/")
     assert fake_supabase.files[page["overlay_path"]] == b"jpg"
@@ -792,8 +811,15 @@ def test_summary_is_saved_and_marks_page_summarized(
         "summary": "A sale of a field.",
         "status": "summarized",
     }
-    # The translated lines are sent in reading order, as one text
-    assert json.loads(requests[0].content) == {"text": "We, the abbess, sell a field."}
+    # The translated lines are sent in reading order, as one text, with the
+    # transcription, the manuscript's classes and the page image
+    assert json.loads(requests[0].content) == {
+        "text": "We, the abbess, sell a field.",
+        "original": "In nomine domini",
+        "details": {"Document type": "Religious"},
+        "image": base64.b64encode(b"png bytes").decode(),
+        "image_type": "image/png",
+    }
     assert transcribed_page["status"] == "summarized"
     [entry] = client.get(URL).json()
     assert entry["summary"] == "A sale of a field."
@@ -897,3 +923,119 @@ def test_correction_of_unknown_lines_does_not_call_the_ml_service(
     assert response.status_code == 200
     assert response.json()["corrected_lines"] == {}
     assert requests == []
+
+
+# "dornini nostri": Kraken was unsure about "dornini" (0.3) and sure about "nostri"
+UNSURE_LINE = {
+    "index": 0,
+    "text": "dornini nostri",
+    "char_confidences": [0.9, 0.9, 0.3, 0.9, 0.9, 0.9, 0.9]
+    + [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9],
+}
+SURE_LINE = {"index": 1, "text": "Amen", "char_confidences": [0.9, 0.9, 0.9, 0.9]}
+
+# The correction model changes "dornini" -> "domini" and "nostri" -> "nostra"
+FIXED_BOTH_WORDS: dict[str, Any] = {
+    **CORRECTION_RESULT,
+    "corrected_lines": {
+        "0": {
+            "original": "dornini nostri",
+            "corrected": "domini nostra",
+            "corrections": [
+                {
+                    "type": "substitution",
+                    "original": "r",
+                    "corrected": "m",
+                    "start": 2,
+                    "end": 3,
+                },
+                {
+                    "type": "deletion",
+                    "original": "n",
+                    "corrected": "",
+                    "start": 3,
+                    "end": 4,
+                },
+                {
+                    "type": "substitution",
+                    "original": "i",
+                    "corrected": "a",
+                    "start": 13,
+                    "end": 14,
+                },
+            ],
+        }
+    },
+}
+
+
+def test_correction_skips_lines_without_uncertain_words(
+    client, fake_supabase, fake_ml_service
+):
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [
+        UNSURE_LINE,
+        SURE_LINE,
+    ]
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json=CORRECTION_RESULT)
+    )
+
+    response = correct(client, [])
+
+    assert response.status_code == 200
+    [sent] = requests
+    # Only the text is sent, not the numbers
+    assert json.loads(sent.read())["lines"] == [{"index": 0, "text": "dornini nostri"}]
+
+
+def test_correction_keeps_only_fixes_to_uncertain_words(
+    client, fake_supabase, fake_ml_service
+):
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [UNSURE_LINE]
+    fake_ml_service(lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS))
+
+    response = correct(client, [])
+
+    assert response.status_code == 200
+    line = response.json()["corrected_lines"]["0"]
+    # Kraken was sure about "nostri", so the change to it is thrown away
+    assert line["corrected"] == "domini nostri"
+    assert [fix["start"] for fix in line["corrections"]] == [2, 3]
+
+
+def test_correction_keeps_all_fixes_without_confidences(
+    client, three_lines, fake_ml_service
+):
+    # three_lines has no numbers, so all changes are kept
+    fake_ml_service(lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS))
+
+    response = correct(client, [])
+
+    assert response.json()["corrected_lines"]["0"]["corrected"] == "domini nostra"
+
+
+def test_correction_drops_lines_with_only_sure_fixes(
+    client, fake_supabase, fake_ml_service
+):
+    sure_first_word = {
+        **UNSURE_LINE,
+        "char_confidences": [0.9] * 7 + [0.9, 0.2] + [0.9] * 5,
+    }
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [sure_first_word]
+    only_first_word = {
+        **CORRECTION_RESULT,
+        "corrected_lines": {
+            "0": {
+                **FIXED_BOTH_WORDS["corrected_lines"]["0"],
+                "corrected": "domini nostri",
+                "corrections": FIXED_BOTH_WORDS["corrected_lines"]["0"]["corrections"][
+                    :2
+                ],
+            }
+        },
+    }
+    fake_ml_service(lambda request: httpx.Response(200, json=only_first_word))
+
+    response = correct(client, [])
+
+    assert response.json()["corrected_lines"] == {}
