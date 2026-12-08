@@ -47,3 +47,16 @@ uv run python -m eval.correction_cer
 ```
 
 Last result: 16.3% CER without correction, 27.2% with it. Details: [docs/research/correction-model-test.md](../../docs/research/correction-model-test.md)
+
+# Is Kraken's confidence reliable? (#221)
+
+Checks whether the words the app marks as uncertain (a character below 0.5) really contain Kraken's
+mistakes, on the 9,493 test lines from #124 (`test_set/test_lines.csv`). The line images are downloaded
+from Hugging Face the first time (about 3.3 GB). Results go to `results/confidence_check/`.
+
+```bash
+uv run python -m eval.confidence_check               # all lines (about 25 minutes)
+uv run python -m eval.confidence_check --lines 300   # a quick try
+```
+
+Details: [docs/research/confidence-check.md](../../docs/research/confidence-check.md)
