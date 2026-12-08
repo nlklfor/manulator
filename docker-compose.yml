@@ -23,7 +23,6 @@ services:
     volumes:
       - ./ml:/app # share the code, so changes reload without rebuilding
       - /app/.venv # but keep the container's own installed packages
-      - /app/pylaia/.venv # same for PyLaia
     healthcheck:
       # Healthy if /health answers
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
