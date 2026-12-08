@@ -110,6 +110,7 @@ def process_manuscript(process_plan: Annotated[str, Form()], file: Annotated[Upl
         message="Processing completed successfully" if result[plan.plan] else "Processing failed"
     )
 
+
 @router.post("/correct", response_model=ManuscriptCorrectionResponse)
 def correct_manuscript(correction_plan: ManuscriptCorrectionPlan):
     plan = correction_plan.plan
@@ -118,7 +119,7 @@ def correct_manuscript(correction_plan: ManuscriptCorrectionPlan):
 
     # create the correction task for the pipeline
     task = Task(input=plan, data={"lines": correction_plan.lines},
-                    options={"skip_dependencies": True, "type": correction_plan.type})
+                options={"type": correction_plan.type})
 
     # create the pipeline and run it
     pipeline = Pipeline(task)
@@ -142,7 +143,7 @@ def translate_manuscript(translation_plan: TranslationPlan) -> ManuscriptTransla
     # create the translation task
     task = Task(input=plan, data={"lines": translation_plan.lines},
                 options={"target_language": translation_plan.target_language,
-                         "skip_dependencies": True, "type": translation_plan.type})
+                         "type": translation_plan.type})
 
     # create the pipeline and run it
     pipeline = Pipeline(task)
