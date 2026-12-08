@@ -1,5 +1,6 @@
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
+import { hasUncertainWords } from "../transcription";
 import type { TranscriptionLine } from "../types";
 
 const CORRECT_ENDPOINT = "/api/correct-manuscripts";
@@ -18,7 +19,6 @@ export interface LineCorrectionResult {
   original: string;
   corrected: string;
   corrections: CharacterCorrection[];
-  confidence: number | null;
 }
 
 export interface ManuscriptCorrectionResponse {
@@ -42,8 +42,8 @@ export interface CorrectionSuggestion {
 
 // The lines the correction model should check.
 export function linesToCorrect(lines: TranscriptionLine[]): TranscriptionLine[] | null {
-  if (!lines.some((l) => l.wordConfidences !== null)) return null;
-  return lines.filter((l) => l.lowConfWords.length > 0);
+  if (!lines.some((l) => l.uncertainWords !== null)) return null;
+  return lines.filter(hasUncertainWords);
 }
 
 // Runs the correction model on the saved transcription.
@@ -106,7 +106,6 @@ export function toSuggestions(
       if (suggested === original) continue;
       const start = group.start + offset;
       const end = group.end + offset;
-      if (line.wordConfidences && !touchesUncertainWord(line, start, end)) continue;
       suggestions.push({
         id: `${lineN}:${start}`,
         lineN,
@@ -118,13 +117,6 @@ export function toSuggestions(
     }
   }
   return suggestions.sort((a, b) => a.lineN - b.lineN || a.start - b.start);
-}
-
-function touchesUncertainWord(line: TranscriptionLine, start: number, end: number): boolean {
-  return [...line.text.matchAll(/\S+/g)].some(
-    (word, i) =>
-      line.lowConfWords.includes(i) && word.index < end && word.index + word[0].length > start,
-  );
 }
 
 interface CorrectionGroup {

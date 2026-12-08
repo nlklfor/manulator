@@ -42,6 +42,7 @@ import {
 import { summarizeManuscript } from "@/features/workspace/api/summarize-manuscript";
 import { hasTranscription, isStepRunning } from "@/features/upload-manuscript/constants/status";
 import { mergeProcessResult, toTranscriptionLines } from "../transcription";
+import type { WordRef } from "../types";
 
 // The image takes this share of the width at first, and stays between MIN and MAX
 const DEFAULT_IMAGE_SHARE = 0.56;
@@ -63,6 +64,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const lines = toTranscriptionLines(transcription);
   // The line selected in the list; its outline is highlighted on the scan
   const [selectedN, setSelectedN] = useState<number | null>(null);
+  const [focusedWord, setFocusedWord] = useState<WordRef | null>(null);
   // "Highlight uncertain words": uncertain words tinted, uncertain lines coloured on the scan
   const [highlightUncertain, setHighlightUncertain] = useState(false);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
@@ -98,6 +100,16 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const [noCorrectionsFound, setNoCorrectionsFound] = useState(false);
   const correctionRequestRef = useRef(0);
   const isCorrectingRef = useRef(false);
+
+  function handleSelectLine(n: number) {
+    setSelectedN(n);
+    setFocusedWord((word) => (word?.lineN === n ? word : null));
+  }
+
+  function handleFocusWord(word: WordRef) {
+    setSelectedN(word.lineN);
+    setFocusedWord(word);
+  }
 
   // For now the plan is to just transcribe the page
   const processPlan = {
@@ -302,6 +314,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
       status: "uploaded",
     });
     setSelectedN(null);
+    setFocusedWord(null);
     resetTranslation();
     resetCorrection();
     setActiveTab("transcription");
@@ -323,7 +336,9 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
             status={entry.status}
             lines={lines}
             selectedN={selectedN}
-            onSelectLine={setSelectedN}
+            onSelectLine={handleSelectLine}
+            focusedWord={focusedWord}
+            onFocusWord={handleFocusWord}
             onSaveLine={handleSaveLine}
             highlightUncertain={highlightUncertain}
             onHighlightUncertainChange={setHighlightUncertain}
@@ -538,6 +553,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
               isPdf={entry.fileType === "application/pdf"}
               lines={lines}
               selectedN={selectedN}
+              focusedWord={focusedWord}
               highlightUncertain={highlightUncertain}
             />
           </section>
