@@ -1,4 +1,4 @@
-# Summary Research
+# Transcription research (spike #22)
 
 AI disclaimer: I used Claude to help to compile the tables; I chose the papers and wrote up the findings.
 
@@ -265,6 +265,8 @@ Most mistakes come from reading; Kraken's line finding adds about 2 to 9 points.
 
 ## 11. Recommendation
 
+> **Update (17-11-2026):** PyLaia is no longer used. A fine-tuned Kraken model now reads the lines (15.8% CER on a broad test set): see [htr-finetuning.md](htr-finetuning.md).
+
 - **Line finding:** use Kraken. It is good enough to start; name lists, margin notes and split lines need attention later (fine-tuning or manual correction in Manulator).
 - **Reading:** use **PyLaia HOME-Alcar**. It was the best on both document types and fast.
 - **Charters:** usable as it is (8.4–8.6%).
@@ -286,7 +288,8 @@ Each topic has its own file in [research/](./), using [research/TEMPLATE.md](TEM
 - [Fine-tuning the transcription models (PyLaia and Kraken)](htr-finetuning.md) (#124, #146): the fine-tuned Kraken replaces PyLaia HOME-Alcar for reading the lines
 - [Translation models](translation-models.md) (#141, story #140)
 - [Summarization models](summarization-models.md) (story #142)
-- [Classifiers and the multiple classifier system](classifiers.md) (#114, #115, #147–#150, #128, story #145)
+- [Testing the correction model](correction-model-test.md) (#236, story #182)
+- Classifiers (#114, #115, #147–#150, #128, story #145): [document type](classifiers/document-type.md), [period](classifiers/period.md), [region](classifiers/region.md), [script](classifiers/script.md)
 
 # Sources
 
