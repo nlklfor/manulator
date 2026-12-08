@@ -2,7 +2,7 @@
 
 // TranscriptionPanel — right panel of the workspace.
 // It shows one of three states, depending on the page status:
-//   "uploaded"                -> empty state: pick a recognition model and start
+//   "uploaded"                -> empty state: start handwriting recognition
 //                                (with the error of the last run, if it failed)
 //   "transcribing"            -> waiting for the HTR model
 //   "transcribed"/"corrected" -> the editable list of lines
@@ -15,14 +15,6 @@ import type { CorrectionSuggestion } from "../api/correct-transcription";
 import type { TranscriptionLine } from "../types";
 import { NothingToReview, TranscriptionLines } from "./TranscriptionLines";
 
-// Placeholder list. The ML team replaces it with the models the backend offers.
-const HTR_MODELS = [
-  { id: "default", label: "Default HTR model" },
-  { id: "latin-medieval", label: "Latin medieval" },
-  { id: "carolingian", label: "Carolingian minuscule" },
-  { id: "gothic", label: "Gothic cursive" },
-] as const;
-
 interface TranscriptionPanelProps {
   status: UploadStatus;
   lines: TranscriptionLine[]; // filled by the transcription flow (ML team)
@@ -31,8 +23,7 @@ interface TranscriptionPanelProps {
   onSaveLine: (n: number, text: string) => Promise<void>;
   highlightUncertain: boolean;
   onHighlightUncertainChange: (show: boolean) => void;
-  // Called with the id of the model the user picked
-  onTranscribe: (modelId: string) => void;
+  onTranscribe: () => void;
   error: string | null;
   // The optional "Run correction model" step
   suggestions: CorrectionSuggestion[]; // not accepted or rejected yet
@@ -65,7 +56,6 @@ export function TranscriptionPanel({
   onAcceptSuggestion,
   onRejectSuggestion,
 }: TranscriptionPanelProps) {
-  const [modelId, setModelId] = useState<string>(HTR_MODELS[0].id);
   const [lineFilter, setLineFilter] = useState<"all" | "review">("all");
 
   const isUploaded = status === "uploaded";
@@ -179,41 +169,9 @@ export function TranscriptionPanel({
             </div>
           )}
 
-          {/* Recognition model selector */}
-          <div className="flex w-full max-w-[280px] flex-col gap-1.5 text-left">
-            <label htmlFor="htr-model" className="text-sm font-medium text-mt-text">
-              Recognition model
-            </label>
-            <div className="relative">
-              <select
-                id="htr-model"
-                value={modelId}
-                onChange={(e) => setModelId(e.target.value)}
-                className="h-10 w-full cursor-pointer appearance-none rounded-mt-md border border-mt-border-strong bg-mt-raised pl-3 pr-9 text-sm text-mt-text focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-mt-accent"
-              >
-                {HTR_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-              {/* Chevron (the native arrow is hidden by appearance-none) */}
-              <svg
-                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mt-text-muted"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </div>
-          </div>
-
           <button
             type="button"
-            onClick={() => onTranscribe(modelId)}
+            onClick={onTranscribe}
             className="inline-flex h-10 items-center gap-2 rounded-mt-md bg-mt-accent px-5 text-sm font-medium text-mt-accent-fg hover:bg-mt-accent-hover"
           >
             <ScanLine className="h-4 w-4" aria-hidden="true" />

@@ -5,7 +5,7 @@
 // prefilled with the current values. "Classify again" lets the classifier read the stored
 // page once more; its suggestions fill the fields, and are saved only with "Save".
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import TextField from "@/features/auth/components/TextField";
+import { ManuscriptNameField } from "./ManuscriptNameField";
 import type { UploadDetails } from "../api/uploadImage";
 import { classifyUploadedPage } from "../api/classifyPage";
 import { ClassFields, type ClassValues } from "./ClassFields";
@@ -111,14 +111,7 @@ export function EditManuscriptDialog({
       </h2>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-        <TextField
-          id="edit-title"
-          name="title"
-          label="Name"
-          required
-          maxLength={200}
-          defaultValue={title}
-        />
+        <ManuscriptNameField id="edit-title" defaultValue={title} disabled={saving} />
 
         <ClassifyStatus detection={detection} onClassifyAgain={classifyAgain} disabled={saving} />
 

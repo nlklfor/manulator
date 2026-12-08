@@ -7,7 +7,7 @@
 // "Classify again" asks once more; its answers then replace the fields it has a value for.
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { Info } from "lucide-react";
-import TextField from "@/features/auth/components/TextField";
+import { ManuscriptNameField } from "./ManuscriptNameField";
 import type { UploadDetails } from "../api/uploadImage";
 import { classifyPage } from "../api/classifyPage";
 import { ClassFields, EMPTY_CLASSES, type ClassValues } from "./ClassFields";
@@ -99,14 +99,7 @@ export function UploadConfirmDialog({ file, onConfirm, onCancel }: UploadConfirm
       )}
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-        <TextField
-          id="upload-title"
-          name="title"
-          label="Name"
-          required
-          maxLength={200}
-          defaultValue={file.name.replace(/\.[^.]+$/, "")}
-        />
+        <ManuscriptNameField id="upload-title" defaultValue={file.name.replace(/\.[^.]+$/, "")} />
 
         <ClassifyStatus detection={detection} onClassifyAgain={classifyAgain} />
 

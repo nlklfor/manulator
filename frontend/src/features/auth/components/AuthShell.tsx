@@ -64,7 +64,7 @@ export default function AuthShell({ children }: AuthShellProps) {
         </div>
 
         <footer className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-2 text-xs text-mt-text-subtle">
-          <span>[University] · [Course] student project</span>
+          <span>University of Fribourg · Advanced Software Engineering student project</span>
           <span>Privacy</span>
           <span>Terms</span>
           <span>Help</span>
