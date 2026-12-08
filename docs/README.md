@@ -19,6 +19,7 @@
 
 - [Transcription research (spike #22)](research/ai-model-research.md): finding and reading the lines
 - [Fine-tuning the transcription models](research/htr-finetuning.md): why the app uses a fine-tuned Kraken
+- [Is Kraken's confidence reliable?](research/confidence-check.md): which words the app marks as uncertain
 - [Testing the correction model](research/correction-model-test.md)
 - [Translation models](research/translation-models.md)
 - [Summarization models](research/summarization-models.md)

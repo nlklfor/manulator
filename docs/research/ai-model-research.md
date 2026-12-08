@@ -288,6 +288,7 @@ Each topic has its own file in [research/](./), using [research/TEMPLATE.md](TEM
 - [Fine-tuning the transcription models (PyLaia and Kraken)](htr-finetuning.md) (#124, #146): the fine-tuned Kraken replaces PyLaia HOME-Alcar for reading the lines
 - [Translation models](translation-models.md) (#141, story #140)
 - [Summarization models](summarization-models.md) (story #142)
+- [Is Kraken's confidence reliable?](confidence-check.md) (#221, story #218): the 0.5 threshold for uncertain words
 - [Testing the correction model](correction-model-test.md) (#236, story #182)
 - Classifiers (#114, #115, #147–#150, #128, story #145): [document type](classifiers/document-type.md), [period](classifiers/period.md), [region](classifiers/region.md), [script](classifiers/script.md)
 
