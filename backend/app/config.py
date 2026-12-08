@@ -23,6 +23,10 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 20
 
+    # A character is uncertain when Kraken's number for it is below this value.
+    # The team chose 0.5. See app/services/confidence.py.
+    uncertain_threshold: float = 0.5
+
     # Load the values above from backend/.env (from any folder the server starts in)
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parent.parent / ".env", extra="ignore"

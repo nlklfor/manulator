@@ -26,11 +26,14 @@ MODEL_FILE = ML_DIR / "models" / "catmus-finetuned" / "model.mlmodel"  # where i
 
 @dataclass
 class TranscribedLine:
-    """The text of one line and its confidence."""
+    """The text of one line and one number for each character.
+
+    The number says how sure Kraken was about the character.
+    There is no number for the whole line. The backend finds the uncertain words.
+    """
 
     index: int  # same number as the line image from step 1 (0000.png → 0)
     text: str
-    confidence: float | None = None  # average of char_confidences
     char_confidences: list[float] = field(default_factory=list)  # one per character
 
 
@@ -45,8 +48,7 @@ def run_transcription(data: dict, options: dict | None = None, out_dir=None) -> 
     lines = []
     for path in sorted(lines_dir.glob("*.png")):
         text, char_confidences = read_line(model, Image.open(path))
-        confidence = sum(char_confidences) / len(char_confidences) if char_confidences else None
-        lines.append(TranscribedLine(int(path.stem), text, confidence, char_confidences))
+        lines.append(TranscribedLine(int(path.stem), text, char_confidences))
 
     json_path = save_as_json(lines, out_dir / image_id / "transcription.json")
     return {"lines": lines, "json_path": json_path}
