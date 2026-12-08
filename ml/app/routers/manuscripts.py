@@ -93,7 +93,6 @@ def process_manuscript(process_plan: Annotated[str, Form()], file: Annotated[Upl
     # only steps that are implemented in the pipeline can be run
     if plan.plan not in pipeline.actions:
         raise HTTPException(status_code=400, detail=f"Unknown step: {plan.plan}")
-    print(plan.plan)
     result = pipeline.run()
     if not result["Detect Lines"]:
         raise HTTPException(status_code=500, detail="ML pipeline failed to detect lines")

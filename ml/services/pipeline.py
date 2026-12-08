@@ -1,6 +1,5 @@
 from services.correction import run_correction
 from services.segmentation import run_segmentation
-from services.summarization import summarize_text
 from services.transcription import run_transcription
 from services.translation import run_translation
 
@@ -33,7 +32,7 @@ class Pipeline:
             "Transcribe": run_transcription,
             "Correct": run_correction,
             "Translate": run_translation,
-            "Summarize": summarize_text
+            "Summarize": None  # summaries have their own route: /summarize
         }
 
     # run the action specified in the task, along with its dependencies
