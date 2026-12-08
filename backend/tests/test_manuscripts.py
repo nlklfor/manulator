@@ -935,7 +935,7 @@ UNSURE_LINE = {
 SURE_LINE = {"index": 1, "text": "Amen", "char_confidences": [0.9, 0.9, 0.9, 0.9]}
 
 # The correction model changes "dornini" -> "domini" and "nostri" -> "nostra"
-FIXED_BOTH_WORDS = {
+FIXED_BOTH_WORDS: dict[str, Any] = {
     **CORRECTION_RESULT,
     "corrected_lines": {
         "0": {
