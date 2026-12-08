@@ -3,13 +3,16 @@
 // ImageViewer — left panel of the workspace: shows the scanned page and lets the
 // user zoom in/out, fit the page to the panel and drag it to pan.
 // The outlines of the detected lines are drawn on top of the page. With "Highlight
-// uncertain words" on, the outlines of uncertain lines are amber (very uncertain: red) and
-// thicker, so they stand out without seeing colours.
+// uncertain words" on, the uncertain words are marked. If it is not known exactly where they
+// are, the outline of their line is amber and thicker instead, so it stands out without
+// seeing colours. Clicking an uncertain word in the text zooms in on it here: it gets a blue
+// frame (blue = selected, amber = uncertain).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Field, Label, Switch } from "@headlessui/react";
 import { ImageOff, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import type { TranscriptionLine } from "../types";
-import { confidenceLevel, type ConfidenceLevel } from "../confidence";
+import { hasUncertainWords } from "../transcription";
+import type { TranscriptionLine, WordRef } from "../types";
+import { zoomToSpot } from "../word-spots";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
@@ -19,16 +22,10 @@ const FIT_PADDING = 24;
 const MIN_NUMBER_GAP = 16;
 const LEFT_END_SHARE = 0.05;
 
-const CONFIDENCE_OUTLINE: Record<
-  Exclude<ConfidenceLevel, "sure">,
-  { color: string; width: number; label: string }
-> = {
-  unsure: { color: "var(--color-mt-conf-unsure-outline)", width: 2.5, label: "uncertain" },
-  "very-unsure": {
-    color: "var(--color-mt-conf-very-unsure-outline)",
-    width: 3.5,
-    label: "very uncertain",
-  },
+const UNCERTAIN_OUTLINE = {
+  color: "var(--color-mt-conf-unsure-outline)",
+  width: 2.5,
+  label: "uncertain",
 };
 
 function medianGap(middles: number[]): number {
@@ -48,6 +45,7 @@ interface ImageViewerProps {
   isPdf: boolean;
   lines: TranscriptionLine[];
   selectedN: number | null;
+  focusedWord: WordRef | null; // the uncertain word to zoom in on
   highlightUncertain: boolean;
 }
 
@@ -57,6 +55,7 @@ export function ImageViewer({
   isPdf,
   lines,
   selectedN,
+  focusedWord,
   highlightUncertain,
 }: ImageViewerProps) {
   const [zoom, setZoom] = useState(1);
@@ -87,8 +86,7 @@ export function ImageViewer({
           if (ys.length < 2) ys = line.boundary.map(([, y]) => y);
           return {
             n: line.n,
-            // Corrected lines and old transcriptions have no confidence
-            level: line.confidence !== null ? confidenceLevel(line.confidence / 100) : null,
+            uncertain: hasUncertainWords(line) && !line.wordSpots.some((s) => s.isExact),
             points: line.boundary.map(([x, y]) => `${x},${y}`).join(" "),
             left,
             middle: (Math.min(...ys) + Math.max(...ys)) / 2,
@@ -123,6 +121,37 @@ export function ImageViewer({
     naturalSize && fitScale !== null
       ? { width: naturalSize.width * fitScale, height: naturalSize.height * fitScale }
       : null;
+
+  const focusedSpot = focusedWord
+    ? lines
+        .find((l) => l.n === focusedWord.lineN)
+        ?.wordSpots.find((s) => s.start === focusedWord.start)
+    : undefined;
+  const [shownWord, setShownWord] = useState<WordRef | null>(null);
+  if (focusedWord !== shownWord && naturalSize && viewport && fitScale) {
+    setShownWord(focusedWord);
+    if (focusedSpot) {
+      const view = zoomToSpot(focusedSpot, {
+        page: naturalSize,
+        viewport,
+        fitScale,
+        zoom,
+        maxZoom: MAX_ZOOM,
+      });
+      setZoom(view.zoom);
+      setPan(view.pan);
+    }
+  }
+
+  const marks = highlightUncertain
+    ? lines.flatMap((l) => l.wordSpots.filter((s) => s.isExact && s !== focusedSpot))
+    : [];
+  const showsUncertain =
+    marks.length > 0 ||
+    (highlightUncertain && (focusedSpot || (showOutlines && outlined.some((l) => l.uncertain))));
+  const moveTransition = isDragging
+    ? ""
+    : "transition-transform duration-300 motion-reduce:transition-none";
 
   const showAllNumbers = lineGapOnPage * (fitScale ?? 0) * zoom >= MIN_NUMBER_GAP;
 
@@ -200,23 +229,19 @@ export function ImageViewer({
           </Switch>
           <Label className="cursor-pointer text-xs text-mt-text-muted">Line outlines</Label>
         </Field>
-        {highlightUncertain &&
-        showOutlines &&
-        outlined.some((l) => l.level && l.level !== "sure") ? (
+        {showsUncertain ? (
           <span
             aria-label="Outline colours"
             className="ml-auto flex items-center gap-2.5 text-xs text-mt-text-subtle"
           >
-            {Object.values(CONFIDENCE_OUTLINE).map((o) => (
-              <span key={o.label} className="flex items-center gap-1">
-                <span
-                  aria-hidden="true"
-                  className="w-3 rounded-full"
-                  style={{ height: o.width, background: o.color }}
-                />
-                {o.label}
-              </span>
-            ))}
+            <span className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="w-3 rounded-full"
+                style={{ height: UNCERTAIN_OUTLINE.width, background: UNCERTAIN_OUTLINE.color }}
+              />
+              {UNCERTAIN_OUTLINE.label}
+            </span>
           </span>
         ) : (
           <span className="ml-auto text-xs text-mt-text-subtle">Drag to pan</span>
@@ -235,7 +260,7 @@ export function ImageViewer({
         onPointerCancel={onPointerUp}
       >
         <div
-          className="absolute left-1/2 top-1/2"
+          className={`absolute left-1/2 top-1/2 ${moveTransition}`}
           style={{
             transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           }}
@@ -269,6 +294,40 @@ export function ImageViewer({
                 onError={() => setFailedSrc(src)}
                 className={`block select-none rounded-lg shadow-md ${fitted ? "h-full w-full" : ""}`}
               />
+              {naturalSize && highlightUncertain && (marks.length > 0 || focusedSpot) && (
+                <svg
+                  aria-hidden="true"
+                  viewBox={`0 0 ${naturalSize.width} ${naturalSize.height}`}
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                >
+                  {marks.map((mark) => (
+                    <rect
+                      key={`${mark.left}:${mark.top}`}
+                      x={mark.left}
+                      y={mark.top}
+                      width={mark.right - mark.left}
+                      height={mark.bottom - mark.top}
+                      fill={UNCERTAIN_OUTLINE.color}
+                      fillOpacity={0.25}
+                    />
+                  ))}
+                  {/* Only a frame, so the ink stays readable. Dashed = estimated position */}
+                  {focusedSpot && (
+                    <rect
+                      x={focusedSpot.left}
+                      y={focusedSpot.top}
+                      width={focusedSpot.right - focusedSpot.left}
+                      height={focusedSpot.bottom - focusedSpot.top}
+                      fill="none"
+                      stroke="var(--color-mt-outline-selected)"
+                      strokeWidth={3 / zoom}
+                      strokeDasharray={focusedSpot.isExact ? undefined : `${8 / zoom} ${6 / zoom}`}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                </svg>
+              )}
               {naturalSize && showOutlines && outlined.length > 0 && (
                 <>
                   <svg
@@ -279,10 +338,7 @@ export function ImageViewer({
                   >
                     {outlined.map((line) => {
                       const isSelected = line.n === selectedN;
-                      const heat =
-                        highlightUncertain && line.level && line.level !== "sure"
-                          ? CONFIDENCE_OUTLINE[line.level]
-                          : null;
+                      const heat = highlightUncertain && line.uncertain ? UNCERTAIN_OUTLINE : null;
                       return (
                         <polygon
                           key={line.n}
@@ -295,7 +351,8 @@ export function ImageViewer({
                               : (heat?.color ?? "var(--color-mt-outline)")
                           }
                           strokeWidth={
-                            isSelected ? Math.max(2.5, heat?.width ?? 0) : (heat?.width ?? 1.5)
+                            (isSelected ? Math.max(2.5, heat?.width ?? 0) : (heat?.width ?? 1.5)) /
+                            zoom
                           }
                           strokeLinejoin="round"
                           // Keep the line width the same at every zoom level
@@ -313,7 +370,7 @@ export function ImageViewer({
                       <span
                         key={spot.n}
                         aria-hidden="true"
-                        className="pointer-events-none absolute h-0 w-0"
+                        className={`pointer-events-none absolute h-0 w-0 ${moveTransition}`}
                         style={{
                           left: `${(spot.left / naturalSize.width) * 100}%`,
                           top: `${(spot.middle / naturalSize.height) * 100}%`,
