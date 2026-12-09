@@ -40,7 +40,7 @@ for training. Measure: CER (wrong characters ÷ all characters, lower is better)
 ## Decision
 
 Use the fine-tuned Kraken for reading the lines. It is 4.4 points better and simpler (one tool, one
-Python environment). The model will be on Hugging Face.
+Python environment). The model is on Hugging Face: [isabusta/manulator-kraken](https://huggingface.co/isabusta/manulator-kraken).
 
 ## Limitations
 

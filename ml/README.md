@@ -6,12 +6,8 @@ Model choice and test results: [docs/research/ai-model-research.md](../docs/rese
 
 ## Setup
 
-Two environments, because PyLaia only works with an older Python:
-
     cd ml
     uv sync                 # ML service and Kraken (Python 3.12)
-    cd pylaia
-    uv sync                 # PyLaia (Python 3.10)
 
 ## Download the models (once)
 
@@ -104,11 +100,10 @@ From `ml/`:
   - `transcription.py`: step 2, read the lines (Kraken)
   - `correction.py`: step 3, fix reading errors in the lines (ByT5) and list the changes
 - `tests/`: tests
-- `pylaia/`: the PyLaia environment (no longer used by the pipeline, to be removed)
 - `data/`, `models/`: downloaded pages and models (not in Git, everyone downloads their own)
 - `output/`: results of the pipeline (not in Git)
 
 ## Working together
 
-- Add packages with `uv add <name>` (in `ml/` or `ml/pylaia/`) and push the updated `pyproject.toml` and `uv.lock`, so everyone has the same environment.
+- Add packages with `uv add <name>` (in `ml/`) and push the updated `pyproject.toml` and `uv.lock`, so everyone has the same environment.
 - Put personal experiments in `sandbox/`. It is not in Git.
