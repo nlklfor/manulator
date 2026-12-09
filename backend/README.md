@@ -94,14 +94,33 @@ the work, and the schema defines the JSON that is returned.
 
 ## Endpoints
 
-| Method | Path                      | Description                                       |
-| ------ | ------------------------- | ------------------------------------------------- |
-| `GET`  | `/`                       | Welcome message                                   |
-| `GET`  | `/api/health`             | Health check                                      |
-| `POST` | `/api/auth/register`      | Register an account with Supabase Auth            |
-| `POST` | `/api/auth/logout`        | End the Supabase session of the bearer token      |
-| `POST` | `/api/upload-manuscripts` | Upload a manuscript (JPEG, PNG or PDF, max 20 MB) |
+All endpoints except `/`, `/api/health`, login, register and the password reset need the header
+`Authorization: Bearer <token>` (the token comes from login). Try them at http://localhost:8000/docs.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Welcome message |
+| `GET` | `/api/health` | Health check |
+| **Accounts** | | |
+| `POST` | `/api/auth/` | Log in (form fields `username` = email, `password`), returns the token |
+| `POST` | `/api/auth/register` | Register an account with Supabase Auth |
+| `POST` | `/api/auth/logout` | End the Supabase session of the bearer token |
+| `POST` | `/api/auth/forgot-password` | Send a password reset email (Supabase allows about 2 per hour) |
+| `POST` | `/api/auth/reset-password` | Set a new password with the token from the reset email |
+| **Library** | | |
+| `GET` | `/api/upload-manuscripts` | List your manuscripts, including copies shared with you |
+| `POST` | `/api/upload-manuscripts` | Upload a page: an image (JPEG, PNG, WEBP, TIFF, ...) or a PDF (first page only), max 20 MB |
+| `POST` | `/api/upload-manuscripts/classify` | Suggest the classes of a page before it is uploaded (nothing is saved) |
+| `POST` | `/api/upload-manuscripts/{id}/classify` | Suggest the classes of an uploaded page (nothing is saved) |
+| `PATCH` | `/api/upload-manuscripts/{id}` | Change the name, document type or classes |
+| `DELETE` | `/api/upload-manuscripts/{id}` | Delete a manuscript, its pages and files |
+| **Workspace** | | |
+| `POST` | `/api/process-manuscripts/{id}` | Find and read the lines of the page (transcription, through the ML service) |
 | `PATCH` | `/api/upload-manuscripts/{id}/lines/{index}` | Save the correction of one transcribed line |
+| `POST` | `/api/correct-manuscripts/{id}` | Let the correction model suggest fixes for the transcribed lines |
+| `POST` | `/api/translate-manuscripts/{id}` | Translate the transcription (full text, sentences or lines) and save it |
+| `POST` | `/api/summarize-manuscripts/{id}` | Summarize the saved translation (translate first) |
+| **Sharing** | | |
 | `POST` | `/api/upload-manuscripts/{id}/share` | Send a copy to another user by username |
 | `POST` | `/api/upload-manuscripts/{id}/share-links` | Create a share link, valid 24 h |
 | `GET` | `/api/upload-manuscripts/{id}/share-links` | List your active share links for a manuscript |
@@ -116,7 +135,8 @@ already taken, `422` for an invalid username, and `400` for other invalid regist
 Supabase project settings; registration does not create an application session.
 
 Upload expects `multipart/form-data` with the file in a field named `file`. It returns
-`201` on success, `415` for an unsupported type and `413` if the file is too large.
+`201` on success, `415` for an unsupported type, `413` if the file is too large and `422` if the
+file is not a valid image or PDF (for example a text file renamed to `.png`); nothing is saved then.
 
 ### Sharing
 
@@ -153,4 +173,21 @@ a `backend/.env` file (read from the folder you start the server in), for exampl
 ```
 MAX_UPLOAD_MB=50
 CORS_ORIGINS=["http://localhost:3000"]
+```
+
+### Password reset link without email
+
+Supabase sends only about 2 emails per hour. If the limit is reached, create the reset link
+yourself (from `backend/`, with `backend/.env` filled in) and open it in the browser:
+
+```bash
+uv run python -c "
+from app.services.database import get_supabase_client
+r = get_supabase_client().auth.admin.generate_link({
+    'type': 'recovery',
+    'email': 'YOUR_USER_EMAIL',
+    'options': {'redirect_to': 'http://localhost:3000/auth/reset-password'},
+})
+print(r.properties.action_link)
+"
 ```
