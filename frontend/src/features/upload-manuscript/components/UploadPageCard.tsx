@@ -29,7 +29,10 @@ const SORT_LABELS: Record<SortOption, string> = {
 const STEPS = [
   { title: "Upload a scan", description: "One image per manuscript page." },
   { title: "Transcribe", description: "The HTR model reads it line by line." },
-  { title: "Correct and export", description: "Fix uncertain words, then export TXT or PAGE XML." },
+  {
+    title: "Correct and export",
+    description: "Fix uncertain words, then download the text as TXT.",
+  },
 ];
 
 export function UploadPageCard() {

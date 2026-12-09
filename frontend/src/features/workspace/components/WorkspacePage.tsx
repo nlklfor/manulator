@@ -24,6 +24,7 @@ import { ImageViewer } from "./ImageViewer";
 import { TranscriptionPanel } from "./TranscriptionPanel";
 import { TranslationPanel } from "./TranslationPanel";
 import { SummaryPanel } from "./SummaryPanel";
+import { ExportDialog } from "./ExportDialog";
 import { ResizeHandle } from "./ResizeHandle";
 import { tabId, tabPanelId, WorkspaceTabs, type WorkspaceTab } from "./WorkspaceTabs";
 import { processManuscript } from "@/features/workspace/api/process-manuscript";
@@ -42,6 +43,7 @@ import {
 import { summarizeManuscript } from "@/features/workspace/api/summarize-manuscript";
 import { hasTranscription, isStepRunning } from "@/features/upload-manuscript/constants/status";
 import { mergeProcessResult, toTranscriptionLines } from "../transcription";
+import { getTextExports } from "../export";
 import type { WordRef } from "../types";
 
 // The image takes this share of the width at first, and stays between MIN and MAX
@@ -85,6 +87,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [isTranslationOutdated, setIsTranslationOutdated] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   // Counts translation requests, so the result of an outdated request is ignored
   const translationRequestRef = useRef(0);
@@ -120,12 +123,11 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
 
   // Runs line detection + transcription. On failure the page goes back to
   // "uploaded" and shows the error, so the user can start again.
-  function handleTranscribe(modelId: string) {
+  function handleTranscribe() {
     // One transcription at a time: a double click must not start a second one
     if (!entry || entry.status === "transcribing" || isTranscribingRef.current) return;
     isTranscribingRef.current = true;
     const id = entry.id;
-    void modelId;
 
     function fail(message: string) {
       setTranscribeError(message);
@@ -304,7 +306,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
     setSuggestions((all) => all.filter((s) => s.lineN !== n));
   }
 
-  // Go back to the empty state, so the user can pick a model and run it again
+  // Go back to the empty state, so the user can run handwriting recognition again
   function handleReTranscribe() {
     if (!entry) return;
     updateEntry(entry.id, {
@@ -323,6 +325,8 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const isTranscribed = entry ? hasTranscription(entry.status) : false;
   // A step is running: wait for it
   const isBusy = entry ? isStepRunning(entry.status) : false;
+  const exportFiles = entry ? getTextExports(entry) : [];
+  const canExport = exportFiles.length > 0 && !isBusy;
   const showTranslating = isTranslating || entry?.status === "translating";
   const showSummarizing = isSummarizing || entry?.status === "summarizing";
 
@@ -503,17 +507,31 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
           Share
         </button>
 
-        {/* Export is not implemented yet, so the button stays disabled */}
         <button
           type="button"
-          disabled
-          title="Available once the page is transcribed"
-          className="inline-flex h-9 items-center gap-1.5 rounded-mt-md bg-mt-accent px-3.5 text-sm font-medium text-mt-accent-fg disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={() => setIsExportOpen(true)}
+          disabled={!canExport}
+          title={
+            isBusy
+              ? "Wait for processing to finish before exporting"
+              : exportFiles.length === 0
+                ? "Available once the page has transcribed text"
+                : "Download your saved text"
+          }
+          className="inline-flex h-9 items-center gap-1.5 rounded-mt-md bg-mt-accent px-3.5 text-sm font-medium text-mt-accent-fg hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           Export
         </button>
       </header>
+
+      {isExportOpen && (
+        <ExportDialog
+          title={entry.fileName}
+          files={exportFiles}
+          onClose={() => setIsExportOpen(false)}
+        />
+      )}
 
       {isShareOpen && (
         <ShareDialog
