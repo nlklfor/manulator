@@ -12,7 +12,8 @@ from app.schemas.manuscripts import ManuscriptProcessResponse, ManuscriptProcess
     TranslationPlan, SummaryRequest, ManuscriptCorrectionResponse, ManuscriptCorrectionPlan
 from services.classification import Classification, classify_page
 from services.pipeline import Task, Pipeline
-from services.summarization import Summary, summarize_text
+from services.llm import PageImage
+from services.summarization import Page, Summary, summarize_page
 
 router = APIRouter(prefix="/process-manuscripts", tags=["manuscripts"])
 
@@ -45,11 +46,19 @@ def image_type(file: UploadFile) -> str:
 
 @router.post("/summarize", response_model=Summary)
 def summarize_manuscript(request: SummaryRequest):
-    # Summarizes the translated text with the same model as /classify (CLASSIFIER_MODEL in ml/.env)
+    # Summarizes the page with the same model as /classify (CLASSIFIER_MODEL in ml/.env): from the
+    # translation and, when sent, the transcription, the page image and the manuscript's details
     if not request.text.strip():
         raise HTTPException(status_code=422, detail="The text is empty")
+    image = None
+    if request.image:
+        try:
+            image = PageImage(base64.b64decode(request.image, validate=True), request.image_type)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail="The image is not valid base64") from error
+    page = Page(request.text, request.original, image, request.details)
     try:
-        return summarize_text(request.text)
+        return summarize_page(page)
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Summarization failed: {error}") from error
 
@@ -101,6 +110,7 @@ def process_manuscript(process_plan: Annotated[str, Form()], file: Annotated[Upl
         message="Processing completed successfully" if result[plan.plan] else "Processing failed"
     )
 
+
 @router.post("/correct", response_model=ManuscriptCorrectionResponse)
 def correct_manuscript(correction_plan: ManuscriptCorrectionPlan):
     plan = correction_plan.plan
@@ -109,7 +119,7 @@ def correct_manuscript(correction_plan: ManuscriptCorrectionPlan):
 
     # create the correction task for the pipeline
     task = Task(input=plan, data={"lines": correction_plan.lines},
-                    options={"skip_dependencies": True, "type": correction_plan.type})
+                options={"type": correction_plan.type})
 
     # create the pipeline and run it
     pipeline = Pipeline(task)
@@ -133,7 +143,7 @@ def translate_manuscript(translation_plan: TranslationPlan) -> ManuscriptTransla
     # create the translation task
     task = Task(input=plan, data={"lines": translation_plan.lines},
                 options={"target_language": translation_plan.target_language,
-                         "skip_dependencies": True, "type": translation_plan.type})
+                         "type": translation_plan.type})
 
     # create the pipeline and run it
     pipeline = Pipeline(task)

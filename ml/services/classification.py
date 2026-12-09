@@ -108,12 +108,15 @@ def classify_page(image: bytes, media_type: str) -> Classification:
     return classify(image, media_type)
 
 
-def to_jpeg(image: bytes) -> bytes:
+def to_jpeg(image: bytes, max_side: int | None = None) -> bytes:
+    """The image as JPEG; with max_side, made smaller so that no side is longer."""
     picture = Image.open(io.BytesIO(image))  # only the first page of a multi-page TIFF
     if picture.mode.startswith("I"):  # 16 or 32 bit grey, e.g. from a scanner
         picture = picture.convert("I").point(lambda value: value / 256).convert("L")
     elif picture.mode not in ("L", "RGB"):  # e.g. with transparency, CMYK or a palette
         picture = picture.convert("RGB")
+    if max_side:
+        picture.thumbnail((max_side, max_side))  # keeps the proportions
     buffer = io.BytesIO()
     picture.save(buffer, "JPEG", quality=90)
     return buffer.getvalue()

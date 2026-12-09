@@ -122,7 +122,7 @@ an array column is not needed in the database.
 | `transcription` | `jsonb` | Transcribed lines, saved by the backend after the ML service has read the page. Empty (`NULL`) until then. Each line: `{"index", "text", "bbox", "baseline", "boundary"}`. A line the user has corrected also has `"original_text"` (the model's reading). |
 | `overlay_path` | `text` | Path inside `uploads` of the overlay image (the page with the detected lines drawn on it), e.g. `<owner_id>/overlays/<file>.jpg`. Saved with the transcription; the old image is deleted when the page is transcribed again. Empty until then. |
 | `translation` | `jsonb` | Saved translation: `{"type": "full" \| "sentences" \| "lines", "lines": [{"index", "text"}]}`. Empty until the page is translated; cleared when it is transcribed again. |
-| `summary` | `text` | Short English summary of the translation. Empty until summarized; cleared when the page is translated or transcribed again. |
+| `summary` | `text` | English summary of the page, written from its translation, transcription, image and the manuscript's classes, and checked by a second model call (see `ml/services/summarization.py`). Empty until summarized; cleared when the page is translated or transcribed again. |
 | `created_at` | `timestamptz` | When the file row was created. Defaults to `now()`. |
 
 The foreign key `(manuscript_id, owner_id)` references `manuscripts(id, owner_id)`.

@@ -12,7 +12,8 @@ import { CircleAlert, CircleCheck, RotateCw, ScanLine, SpellCheck, X } from "luc
 import { hasTranscription } from "@/features/upload-manuscript/constants/status";
 import type { UploadStatus } from "@/features/upload-manuscript/types/upload";
 import type { CorrectionSuggestion } from "../api/correct-transcription";
-import type { TranscriptionLine } from "../types";
+import { hasUncertainWords, isConfidenceMissing } from "../transcription";
+import type { TranscriptionLine, WordRef } from "../types";
 import { NothingToReview, TranscriptionLines } from "./TranscriptionLines";
 
 interface TranscriptionPanelProps {
@@ -20,6 +21,8 @@ interface TranscriptionPanelProps {
   lines: TranscriptionLine[]; // filled by the transcription flow (ML team)
   selectedN: number | null;
   onSelectLine: (n: number) => void;
+  focusedWord: WordRef | null;
+  onFocusWord: (word: WordRef) => void;
   onSaveLine: (n: number, text: string) => Promise<void>;
   highlightUncertain: boolean;
   onHighlightUncertainChange: (show: boolean) => void;
@@ -42,6 +45,8 @@ export function TranscriptionPanel({
   lines,
   selectedN,
   onSelectLine,
+  focusedWord,
+  onFocusWord,
   onSaveLine,
   highlightUncertain,
   onHighlightUncertainChange,
@@ -63,12 +68,16 @@ export function TranscriptionPanel({
   const isTranscribed = hasTranscription(status);
 
   const needsReview = (l: TranscriptionLine) =>
-    l.lowConfWords.length > 0 || suggestions.some((s) => s.lineN === l.n);
+    hasUncertainWords(l) || suggestions.some((s) => s.lineN === l.n);
   const reviewCount = lines.filter(needsReview).length;
   const correctedCount = lines.filter((l) => l.originalText !== null).length;
   const visibleLines = lineFilter === "review" ? lines.filter(needsReview) : lines;
   // Transcriptions saved before the model reported confidences have nothing to show
-  const hasConfidence = lines.some((l) => l.wordConfidences !== null || l.confidence !== null);
+  const hasConfidence = lines.some((l) => l.uncertainWords !== null);
+  const confidenceMissing = isConfidenceMissing(lines);
+  const summary = [`${lines.length} lines`, `${correctedCount} corrected`];
+  if (reviewCount > 0) summary.push(`${reviewCount} to review`);
+  else if (!confidenceMissing) summary.push("all reviewed");
 
   return (
     <>
@@ -77,30 +86,34 @@ export function TranscriptionPanel({
         <div className="flex items-baseline gap-2">
           <h2 className="text-[15px] font-semibold text-mt-text">Transcription</h2>
           <span className="text-xs text-mt-text-subtle">
-            {isTranscribed
-              ? `${lines.length} lines · ${correctedCount} corrected · ${reviewCount ? `${reviewCount} to review` : "all reviewed"}`
-              : isTranscribing
-                ? "Working…"
-                : "No text yet"}
+            {isTranscribed ? summary.join(" · ") : isTranscribing ? "Working…" : "No text yet"}
           </span>
         </div>
 
         {isTranscribed && (
           <div className="flex items-center gap-3">
-            {hasConfidence && (
-              <Field className="flex h-8 items-center gap-2">
-                <Switch
-                  checked={highlightUncertain}
-                  onChange={onHighlightUncertainChange}
-                  className="group inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full bg-mt-border-strong transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mt-accent data-checked:bg-mt-accent"
-                >
-                  <span className="h-3 w-3 translate-x-0.5 rounded-full bg-mt-raised shadow-sm transition-transform group-data-checked:translate-x-3.5" />
-                </Switch>
-                <Label className="cursor-pointer text-xs text-mt-text-muted">
-                  Highlight uncertain words
-                </Label>
-              </Field>
-            )}
+            <Field
+              disabled={!hasConfidence}
+              title={
+                hasConfidence
+                  ? undefined
+                  : confidenceMissing
+                    ? "This transcription was saved without confidence values. Re-transcribe the page to get them."
+                    : "There are no uncertain words left on this page."
+              }
+              className="flex h-8 items-center gap-2 data-disabled:opacity-50"
+            >
+              <Switch
+                checked={highlightUncertain && hasConfidence}
+                onChange={onHighlightUncertainChange}
+                className="group inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full bg-mt-border-strong transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mt-accent data-checked:bg-mt-accent"
+              >
+                <span className="h-3 w-3 translate-x-0.5 rounded-full bg-mt-raised shadow-sm transition-transform group-data-checked:translate-x-3.5" />
+              </Switch>
+              <Label className="cursor-pointer text-xs text-mt-text-muted">
+                Highlight uncertain words
+              </Label>
+            </Field>
 
             <div
               role="group"
@@ -209,12 +222,14 @@ export function TranscriptionPanel({
             </span>
           </div>
         ) : visibleLines.length === 0 ? (
-          <NothingToReview />
+          <NothingToReview confidenceMissing={confidenceMissing} />
         ) : (
           <TranscriptionLines
             lines={visibleLines}
             selectedN={selectedN}
             onSelectLine={onSelectLine}
+            focusedWord={focusedWord}
+            onFocusWord={onFocusWord}
             onSaveLine={onSaveLine}
             suggestions={suggestions}
             onAcceptSuggestion={onAcceptSuggestion}

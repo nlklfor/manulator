@@ -6,12 +6,8 @@ Model choice and test results: [docs/research/ai-model-research.md](../docs/rese
 
 ## Setup
 
-Two environments, because PyLaia only works with an older Python:
-
     cd ml
     uv sync                 # ML service and Kraken (Python 3.12)
-    cd pylaia
-    uv sync                 # PyLaia (Python 3.10)
 
 ## Download the models (once)
 
@@ -78,8 +74,7 @@ The answer has one entry per line, keyed by the line `index`. Empty lines are sk
           "corrections": [
             {"type": "substitution", "original": "l", "corrected": "i", "start": 13, "end": 14},
             {"type": "substitution", "original": "f", "corrected": "s", "start": 33, "end": 34}
-          ],
-          "confidence": 0.0
+          ]
         }
       },
       "success": true,
@@ -88,7 +83,7 @@ The answer has one entry per line, keyed by the line `index`. Empty lines are sk
 
 Each correction is one change to a single character. `type` is `substitution`, `deletion` or `insertion`. `start` and `end` are positions in the original line, so the frontend can highlight them. An insertion has `start == end`; the new character goes in at that position.
 
-`confidence` is always `0.0` for now. The plan is to fill it in later from the transcription's confidence values.
+The model always gets the whole line. The backend sends only lines with uncertain words. It keeps only the changes in uncertain words and throws away the others. If it cannot tell which words are uncertain, it keeps all changes. See `backend/app/services/confidence.py`.
 
 ## Run the tests
 
@@ -105,11 +100,10 @@ From `ml/`:
   - `transcription.py`: step 2, read the lines (Kraken)
   - `correction.py`: step 3, fix reading errors in the lines (ByT5) and list the changes
 - `tests/`: tests
-- `pylaia/`: the PyLaia environment (no longer used by the pipeline, to be removed)
 - `data/`, `models/`: downloaded pages and models (not in Git, everyone downloads their own)
 - `output/`: results of the pipeline (not in Git)
 
 ## Working together
 
-- Add packages with `uv add <name>` (in `ml/` or `ml/pylaia/`) and push the updated `pyproject.toml` and `uv.lock`, so everyone has the same environment.
+- Add packages with `uv add <name>` (in `ml/`) and push the updated `pyproject.toml` and `uv.lock`, so everyone has the same environment.
 - Put personal experiments in `sandbox/`. It is not in Git.

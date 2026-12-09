@@ -45,15 +45,23 @@ export interface SavedTranslation {
   lines: { index: number; text: string }[];
 }
 
+export interface UncertainWord {
+  start: number;
+  end: number;
+  confidence: number; // 0–1, of the least certain character in the word
+}
+
 // One line of a saved transcription, as the backend sends it.
 export interface TranscribedLine {
   index: number; // line number, starting at 0 (reading order)
   text: string;
   original_text?: string; // the model's reading, only set while the user's correction differs from it
-  // How sure the model was, 0–1: the mean for the line and one value per character of
-  // the model's reading.
-  confidence?: number | null; // null when the line image had nothing to read
-  char_confidences?: number[];
+  char_confidences?: number[]; // how sure the model was, 0–1 per character of its reading
+  // Where each character is in the line image: [left, right] in pixels from the left edge of
+  // the line. Missing in transcriptions saved before the ML service sent it.
+  char_positions?: [number, number][];
+  // The words the model was unsure about, found by the backend. [] = sure about every word,
+  uncertain_words?: UncertainWord[] | null;
   bbox?: [number, number, number, number];
   baseline?: [number, number][];
   boundary?: [number, number][];
