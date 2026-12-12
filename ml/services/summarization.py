@@ -159,6 +159,8 @@ def summarize_page(page: Page) -> Summary:
             summary = revised
     return Summary(summary=summary)
 
+def run_summarization(data, option: dict = None) -> Summary:
+    return summarize_page(data["page"])
 
 def describe_sources(page: Page, has_image: bool) -> str:
     """The sources as the prompts show them: catalogue details, transcription, translation."""

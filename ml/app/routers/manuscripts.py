@@ -50,17 +50,32 @@ def summarize_manuscript(request: SummaryRequest):
     # translation and, when sent, the transcription, the page image and the manuscript's details
     if not request.text.strip():
         raise HTTPException(status_code=422, detail="The text is empty")
+    if request.plan != "Summarize":
+        raise HTTPException(status_code=400, detail=f"Unknown step: {request.plan}")
     image = None
     if request.image:
         try:
             image = PageImage(base64.b64decode(request.image, validate=True), request.image_type)
         except ValueError as error:
             raise HTTPException(status_code=422, detail="The image is not valid base64") from error
+
     page = Page(request.text, request.original, image, request.details)
+    # create the task
+    task = Task(input=request.plan, data={"image": image, "page": page, 'details': request.details})
+    # create the pipeline and run it
+    pipeline = Pipeline(task)
+    # only steps that are implemented in the pipeline can be run
+    if request.plan not in pipeline.actions:
+        raise HTTPException(status_code=400, detail=f"Unknown step: {request.plan}")
     try:
-        return summarize_page(page)
+        result = pipeline.run()
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Summarization failed: {error}") from error
+
+    summary = result.get(request.plan)
+    if summary is None:
+        raise HTTPException(status_code=500, detail="ML pipeline failed to summarize the manuscript")
+    return summary
 
 
 @router.post("/", response_model=ManuscriptProcessResponse)
