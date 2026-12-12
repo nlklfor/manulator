@@ -560,6 +560,7 @@ async def summarize_manuscript(
         page.get("transcription") or [], key=lambda line: line["index"]
     )
     request = {
+        "plan": "Summarize",
         "text": text,
         # one line per line of the page, with the user's corrections
         "original": "\n".join(
