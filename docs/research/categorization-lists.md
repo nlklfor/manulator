@@ -5,7 +5,8 @@ The answers are in [`categorization-test-set.csv`](categorization-test-set.csv),
 The charter images are on the team Drive; the demo pages (rows starting with a number) are in
 [`ml/test_pages/demo/`](../../ml/test_pages/demo/README.md).
 
-Status: draft. 19 of about 30 pages filled (8 Königsfelden charters and 11 demo pages in 7 languages). The lists below are a
+Status: draft. 31 of about 30 pages filled: 8 Königsfelden charters, 11 demo pages in 7 languages and 12 CLaMM
+pages (one per script, from the CLaMM benchmark sample). CLaMM images are in `ml/test_pages/categorization/`. The lists below are a
 proposal to agree on in the team.
 
 ## Allowed answers
