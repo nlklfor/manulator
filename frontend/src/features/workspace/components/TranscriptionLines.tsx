@@ -16,7 +16,7 @@
 // Words the correction model would change are highlighted in blue. Hovering or clicking one
 // opens a popover to accept or reject it; the selected line also lists them as chips.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CircleAlert } from "lucide-react";
+import { Check, CircleAlert, Pencil } from "lucide-react";
 import { hasUncertainWords } from "../transcription";
 import type { TranscriptionLine, WordRef } from "../types";
 import type { CorrectionSuggestion } from "../api/correct-transcription";
@@ -29,6 +29,9 @@ const HOVER_CLOSE_DELAY = 200;
 // underline means they can be found without seeing colours). Off: no marking.
 const UNCERTAIN_CLASS =
   "rounded-[2px] bg-mt-conf-unsure-bg underline decoration-mt-conf-unsure-fg decoration-dotted decoration-2 underline-offset-4";
+
+// A small pencil after an uncertain word: the correction model suggests a change for it
+const PENCIL_CLASS = "ml-0.5 inline h-3 w-3 align-baseline text-mt-conf-unsure-fg";
 
 interface TranscriptionLinesProps {
   lines: TranscriptionLine[]; // the lines to show (already filtered)
@@ -91,6 +94,14 @@ export function TranscriptionLines({
   }
 
   const openSuggestion = popover ? suggestions.find((s) => s.id === popover.id) : undefined;
+
+  // How sure Kraken was about the word of a suggestion: its least certain letter, as in the
+  // backend. null if the line has no confidences (transcribed before we saved them).
+  function wordConfidence(suggestion: CorrectionSuggestion): number | null {
+    const line = lines.find((l) => l.n === suggestion.lineN);
+    const confidences = line?.charConfidences?.slice(suggestion.start, suggestion.end);
+    return confidences && confidences.length > 0 ? Math.min(...confidences) : null;
+  }
 
   const clearHoverTimer = useCallback(() => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
@@ -227,11 +238,12 @@ export function TranscriptionLines({
           onMouseLeave={handleWordLeave}
           onClick={(e) => handleWordClick(e, line, s)}
           onDoubleClick={(e) => e.stopPropagation()}
-          className={`cursor-pointer rounded-mt-sm px-0.5 text-mt-text shadow-[inset_0_-2px_0_var(--color-mt-accent)] ${
-            isOpen ? "bg-mt-accent-soft-strong" : "bg-mt-accent-soft hover:bg-mt-accent-soft-strong"
+          className={`cursor-pointer text-mt-text ${UNCERTAIN_CLASS} ${
+            isOpen ? "outline outline-2 outline-mt-conf-unsure-outline" : ""
           }`}
         >
           {line.text.slice(s.start, s.end)}
+          <Pencil className={PENCIL_CLASS} aria-hidden="true" />
           <span className="sr-only"> (suggested: {s.suggested})</span>
         </mark>,
       );
@@ -502,6 +514,7 @@ export function TranscriptionLines({
           isBusy={busySuggestionId === openSuggestion.id}
           error={suggestionError?.id === openSuggestion.id ? suggestionError.message : null}
           autoFocus={popover.pinned}
+          confidence={wordConfidence(openSuggestion)}
           onAccept={() => void acceptSuggestion(openSuggestion)}
           onReject={() => rejectSuggestion(openSuggestion)}
           onClose={closePopover}
@@ -545,10 +558,8 @@ export function TranscriptionLines({
         {highlightUncertain && <ConfidenceLegend />}
         {suggestions.length > 0 && (
           <span>
-            <span className="rounded-mt-sm bg-mt-accent-soft px-0.5 text-mt-text shadow-[inset_0_-2px_0_var(--color-mt-accent)]">
-              word
-            </span>{" "}
-            = suggestion
+            <span className={UNCERTAIN_CLASS}>word</span>
+            <Pencil className={PENCIL_CLASS} aria-hidden="true" /> = AI suggestion
           </span>
         )}
       </div>

@@ -32,6 +32,7 @@ interface SuggestionPopoverProps {
   isBusy: boolean;
   error: string | null;
   autoFocus: boolean;
+  confidence: number | null; // how sure Kraken was about the word (0-1), if known
   onAccept: () => void;
   onReject: () => void;
   onClose: () => void;
@@ -45,6 +46,7 @@ export function SuggestionPopover({
   isBusy,
   error,
   autoFocus,
+  confidence,
   onAccept,
   onReject,
   onClose,
@@ -115,6 +117,11 @@ export function SuggestionPopover({
       <p className="text-[15px] leading-6">
         <SuggestionDiff suggestion={suggestion} />
       </p>
+      {confidence !== null && (
+        <p className="text-xs text-mt-text-subtle">
+          Kraken was {Math.round(confidence * 100)}% sure about this word.
+        </p>
+      )}
 
       {error && (
         <p
