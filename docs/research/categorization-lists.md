@@ -2,9 +2,10 @@
 
 Test pages with known answers, to compare image AIs (#191) and prompts (#205) on the same pages.
 The answers are in [`categorization-test-set.csv`](categorization-test-set.csv), one row per page.
-The images are on the team Drive.
+The charter images are on the team Drive; the demo pages (rows starting with a number) are in
+[`ml/test_pages/demo/`](../../ml/test_pages/demo/README.md).
 
-Status: draft. 8 of about 30 pages filled (the Königsfelden charters). The lists below are a
+Status: draft. 19 of about 30 pages filled (8 Königsfelden charters and 11 demo pages in 7 languages). The lists below are a
 proposal to agree on in the team.
 
 ## Allowed answers
