@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     # The team chose 0.5. See app/services/confidence.py.
     uncertain_threshold: float = 0.5
 
+    # The correction model only suggests a fix for words below this value.
+    # Tested on 100 Latin lines: with 0.5 its fixes made the text worse,
+    # with 0.3 they help a little (16.3% -> 16.1% wrong characters).
+    suggestion_threshold: float = 0.3
+
+    # The correction model only knows these languages.
+    # On other languages its fixes make the text worse.
+    suggestion_languages: list[str] = ["Latin", "French"]
+
     # Load the values above from backend/.env (from any folder the server starts in)
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parent.parent / ".env", extra="ignore"

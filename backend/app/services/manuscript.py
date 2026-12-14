@@ -22,7 +22,11 @@ from app.schemas.manuscript import (
     TranslationPlan,
 )
 from app.services.bucket import delete_file, download_file, upload_file
-from app.services.confidence import for_frontend, only_uncertain_fixes, uncertain_words
+from app.services.confidence import (
+    for_frontend,
+    only_uncertain_fixes,
+    uncertain_words,
+)
 from app.services.database import get_admin_client
 from app.services.images import PageError, content_type_of, is_supported, to_page_image
 
@@ -90,6 +94,7 @@ class ManuscriptPage:
 class Transcription:
     manuscript_id: str
     lines: list[dict]
+    language: str | None = None  # from the categorization, e.g. "Latin"; None = unknown
 
 
 # Loads all files (pages) of a manuscript from the bucket, in page order.
@@ -319,14 +324,17 @@ def correct_line(line: dict, text: str) -> dict:
 
 
 # This method loads the transcribed lines from the database.
-def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
+# threshold: below which number a word counts as uncertain (see confidence.py)
+def load_transcription(
+    manuscript_id: str, user_id: str, threshold: float = settings.uncertain_threshold
+) -> Transcription:
     # Read the manuscript from the database
     db = get_admin_client()
     try:
         # The admin client ignores RLS, so the owner must be checked here
         manuscript = (
             db.table("manuscripts")
-            .select("id")
+            .select("id, language")
             .eq("id", manuscript_id)
             .eq("owner_id", user_id)
             .execute()
@@ -366,13 +374,17 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
         {
             "index": line.get("index"),
             "text": line.get("text"),
-            "uncertain_words": uncertain_words(line),
+            "uncertain_words": uncertain_words(line, threshold),
         }
         for line in row["transcription"]
         if line.get("text")
     ]
 
-    transcription = Transcription(manuscript_id=manuscript_id, lines=lines)
+    transcription = Transcription(
+        manuscript_id=manuscript_id,
+        lines=lines,
+        language=manuscript.data[0].get("language"),
+    )
     return transcription
 
 
@@ -392,8 +404,11 @@ def load_transcription(manuscript_id: str, user_id: str) -> Transcription:
 async def correct_manuscript(
     manuscript_id: str, correction_plan: ManuscriptCorrectionPlan, user_id: str
 ):
-    # load the manuscript from the database
-    transcription = load_transcription(manuscript_id, user_id)
+    # load the manuscript from the database; only words below
+    # suggestion_threshold (0.3) count as uncertain here, so only they get a suggestion
+    transcription = load_transcription(
+        manuscript_id, user_id, settings.suggestion_threshold
+    )
 
     if not transcription.lines or len(transcription.lines) == 0:
         raise HTTPException(
@@ -401,11 +416,24 @@ async def correct_manuscript(
             "No transcribed lines found or the manuscript has not been transcribed yet",
         )
 
+    # The model only knows some languages; unknown language (None) is allowed
+    if (
+        transcription.language
+        and transcription.language not in settings.suggestion_languages
+    ):
+        languages = " and ".join(settings.suggestion_languages)
+        return ManuscriptCorrectionResponse(
+            manuscript_id=manuscript_id,
+            corrected_lines={},
+            success=False,
+            message=f"Suggestions are only available for {languages} pages.",
+        )
+
     lines = transcription.lines
     wanted = {line.get("index") for line in correction_plan.lines}
     if wanted:
         lines = [line for line in lines if line["index"] in wanted]
-    # [] means Kraken was sure about every word, so the line is not sent
+    # [] means no word is unsure enough, so the line is not sent
     lines = [line for line in lines if line["uncertain_words"] != []]
     if not lines:
         return ManuscriptCorrectionResponse(

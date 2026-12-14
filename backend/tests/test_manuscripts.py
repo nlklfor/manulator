@@ -925,11 +925,11 @@ def test_correction_of_unknown_lines_does_not_call_the_ml_service(
     assert requests == []
 
 
-# "dornini nostri": Kraken was unsure about "dornini" (0.3) and sure about "nostri"
+# "dornini nostri": Kraken was unsure about "dornini" (0.2) and sure about "nostri"
 UNSURE_LINE = {
     "index": 0,
     "text": "dornini nostri",
-    "char_confidences": [0.9, 0.9, 0.3, 0.9, 0.9, 0.9, 0.9]
+    "char_confidences": [0.9, 0.9, 0.2, 0.9, 0.9, 0.9, 0.9]
     + [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9],
 }
 SURE_LINE = {"index": 1, "text": "Amen", "char_confidences": [0.9, 0.9, 0.9, 0.9]}
@@ -1039,3 +1039,47 @@ def test_correction_drops_lines_with_only_sure_fixes(
     response = correct(client, [])
 
     assert response.json()["corrected_lines"] == {}
+
+
+def test_correction_skips_words_that_are_only_a_little_unsure(
+    client, fake_supabase, fake_ml_service
+):
+    # 0.4 is below 0.5 (yellow) but not below 0.3, so no suggestion is asked for
+    a_little_unsure = {**UNSURE_LINE, "char_confidences": [0.9, 0.9, 0.4] + [0.9] * 11}
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [a_little_unsure]
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json=CORRECTION_RESULT)
+    )
+
+    response = correct(client, [])
+
+    assert response.status_code == 200
+    assert response.json()["corrected_lines"] == {}
+    assert requests == []
+
+
+def test_correction_is_not_offered_for_other_languages(
+    client, fake_supabase, fake_ml_service
+):
+    fake_supabase.tables["manuscripts"][0]["language"] = "Middle Dutch"
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [UNSURE_LINE]
+    requests = fake_ml_service(
+        lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS)
+    )
+
+    response = correct(client, [])
+
+    assert response.status_code == 200
+    assert response.json()["success"] is False
+    assert "Latin and French" in response.json()["message"]
+    assert requests == []
+
+
+def test_correction_works_for_latin_pages(client, fake_supabase, fake_ml_service):
+    fake_supabase.tables["manuscripts"][0]["language"] = "Latin"
+    fake_supabase.tables["manuscript_files"][0]["transcription"] = [UNSURE_LINE]
+    fake_ml_service(lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS))
+
+    response = correct(client, [])
+
+    assert response.json()["corrected_lines"]["0"]["corrected"] == "domini nostri"
