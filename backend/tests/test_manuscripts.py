@@ -814,6 +814,7 @@ def test_summary_is_saved_and_marks_page_summarized(
     # The translated lines are sent in reading order, as one text, with the
     # transcription, the manuscript's classes and the page image
     assert json.loads(requests[0].content) == {
+        "plan": "Summarize",
         "text": "We, the abbess, sell a field.",
         "original": "In nomine domini",
         "details": {"Document type": "Religious"},

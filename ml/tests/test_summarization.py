@@ -153,6 +153,13 @@ def test_summarize_rejects_empty_text():
     assert response.status_code == 422
 
 
+def test_summarize_rejects_another_step():
+    response = client.post("/api/process-manuscripts/summarize", json={"text": "Some text", "plan": "Transcribe"})
+
+    assert response.status_code == 400
+    assert "Unknown step" in response.json()["detail"]
+
+
 def test_summarize_rejects_an_image_that_is_not_base64():
     response = client.post("/api/process-manuscripts/summarize", json={"text": "Some text", "image": "%%%"})
 
