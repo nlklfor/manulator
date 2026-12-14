@@ -1057,30 +1057,3 @@ def test_correction_skips_words_that_are_only_a_little_unsure(
     assert response.status_code == 200
     assert response.json()["corrected_lines"] == {}
     assert requests == []
-
-
-def test_correction_is_not_offered_for_other_languages(
-    client, fake_supabase, fake_ml_service
-):
-    fake_supabase.tables["manuscripts"][0]["language"] = "Middle Dutch"
-    fake_supabase.tables["manuscript_files"][0]["transcription"] = [UNSURE_LINE]
-    requests = fake_ml_service(
-        lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS)
-    )
-
-    response = correct(client, [])
-
-    assert response.status_code == 200
-    assert response.json()["success"] is False
-    assert "Latin and French" in response.json()["message"]
-    assert requests == []
-
-
-def test_correction_works_for_latin_pages(client, fake_supabase, fake_ml_service):
-    fake_supabase.tables["manuscripts"][0]["language"] = "Latin"
-    fake_supabase.tables["manuscript_files"][0]["transcription"] = [UNSURE_LINE]
-    fake_ml_service(lambda request: httpx.Response(200, json=FIXED_BOTH_WORDS))
-
-    response = correct(client, [])
-
-    assert response.json()["corrected_lines"]["0"]["corrected"] == "domini nostri"

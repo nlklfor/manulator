@@ -250,7 +250,8 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
     setCorrectError(null);
     setNoCorrectionsFound(false);
     setActiveTab("transcription");
-    // Suggestions are only made for uncertain words, so show those words
+    // Suggestions are only made for very uncertain words (below 30%), which are
+    // always among the highlighted ones, so turn the highlighting on
     setHighlightUncertain(true);
     try {
       const result = await correctTranscription(entry.id, lines);

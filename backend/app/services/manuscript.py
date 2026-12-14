@@ -94,7 +94,6 @@ class ManuscriptPage:
 class Transcription:
     manuscript_id: str
     lines: list[dict]
-    language: str | None = None  # from the categorization, e.g. "Latin"; None = unknown
 
 
 # Loads all files (pages) of a manuscript from the bucket, in page order.
@@ -334,7 +333,7 @@ def load_transcription(
         # The admin client ignores RLS, so the owner must be checked here
         manuscript = (
             db.table("manuscripts")
-            .select("id, language")
+            .select("id")
             .eq("id", manuscript_id)
             .eq("owner_id", user_id)
             .execute()
@@ -383,7 +382,6 @@ def load_transcription(
     transcription = Transcription(
         manuscript_id=manuscript_id,
         lines=lines,
-        language=manuscript.data[0].get("language"),
     )
     return transcription
 
@@ -414,19 +412,6 @@ async def correct_manuscript(
         raise HTTPException(
             404,
             "No transcribed lines found or the manuscript has not been transcribed yet",
-        )
-
-    # The model only knows some languages; unknown language (None) is allowed
-    if (
-        transcription.language
-        and transcription.language not in settings.suggestion_languages
-    ):
-        languages = " and ".join(settings.suggestion_languages)
-        return ManuscriptCorrectionResponse(
-            manuscript_id=manuscript_id,
-            corrected_lines={},
-            success=False,
-            message=f"Suggestions are only available for {languages} pages.",
         )
 
     lines = transcription.lines

@@ -187,7 +187,9 @@ def run_translation(data: dict, options: dict | None = None) -> list[dict]:
     Args:
         data: A dictionary containing the lines to be translated.
         options: A dictionary containing options for the translation.
-            "model" selects the model, QWEN_INSTRUCT by default.
+            "type": "full", "sentences" or "lines".
+            "target_language": the language to translate into, English by default.
+            "full" uses Gemini when GEMINI_API_KEY is set, otherwise Qwen.
 
     Returns:
         A list of translated lines. With the LLM the whole text is translated
