@@ -38,9 +38,8 @@ class Settings(BaseSettings):
     # empty = the same model as CLASSIFIER_MODEL. A different model finds more errors
     summary_checker_model: str | None = None
 
-    # The correction model that fixes OCR errors in the transcribed text (CORRECTION_MODEL in ml/.env).
-    # Romano's v5, trained further on 20,000 of Kraken's real mistakes (ml/sandbox/correction)
-    correction_model: str = "isabusta/manulator-correction"
+    # The correction model that fixes OCR errors in the transcribed text (CORRECTION_MODEL in ml/.env)
+    correction_model: str = "RomanoAISPEC/byt5-small-latin-correction_linear_v5_2"
 
     # Claude API key, needed for Claude models
     anthropic_api_key: str | None = None
