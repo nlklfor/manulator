@@ -17,8 +17,13 @@ from app.config import settings
 WORD = re.compile(r"\S+")  # a word is a group of characters between spaces
 
 
-def uncertain_words(line: dict) -> list[dict] | None:
+def uncertain_words(
+    line: dict, threshold: float = settings.uncertain_threshold
+) -> list[dict] | None:
     """Returns the uncertain words of one line.
+
+    A word is uncertain when one of its characters is below threshold:
+    0.5 for the yellow words, 0.3 for the words that get a suggestion.
 
     Each word is {"start", "end", "confidence"}:
     - start and end say where the word is in the text of the line
@@ -39,7 +44,7 @@ def uncertain_words(line: dict) -> list[dict] | None:
     words = []
     for word in WORD.finditer(text):
         lowest = min(confidences[word.start() : word.end()])
-        if lowest < settings.uncertain_threshold:
+        if lowest < threshold:
             words.append(
                 {"start": word.start(), "end": word.end(), "confidence": lowest}
             )

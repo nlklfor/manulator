@@ -1,4 +1,8 @@
-from app.services.confidence import apply_fixes, for_frontend, uncertain_words
+from app.services.confidence import (
+    apply_fixes,
+    for_frontend,
+    uncertain_words,
+)
 
 
 def test_a_word_is_uncertain_if_one_character_is_below_the_threshold():
@@ -44,3 +48,10 @@ def test_apply_fixes_handles_insertions_and_deletions():
     ]
 
     assert apply_fixes("n ximo", fixes) == "In imo"
+
+
+def test_a_stricter_threshold_finds_fewer_words():
+    line = {"text": "In nomine", "char_confidences": [0.2, 0.9, 0.9] + [0.4] * 6}
+
+    assert len(uncertain_words(line)) == 2
+    assert uncertain_words(line, 0.3) == [{"start": 0, "end": 2, "confidence": 0.2}]
