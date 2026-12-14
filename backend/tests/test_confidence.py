@@ -53,5 +53,8 @@ def test_apply_fixes_handles_insertions_and_deletions():
 def test_a_stricter_threshold_finds_fewer_words():
     line = {"text": "In nomine", "char_confidences": [0.2, 0.9, 0.9] + [0.4] * 6}
 
-    assert len(uncertain_words(line)) == 2
+    assert uncertain_words(line) == [
+        {"start": 0, "end": 2, "confidence": 0.2},
+        {"start": 3, "end": 9, "confidence": 0.4},
+    ]
     assert uncertain_words(line, 0.3) == [{"start": 0, "end": 2, "confidence": 0.2}]
