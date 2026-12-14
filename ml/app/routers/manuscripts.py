@@ -12,7 +12,7 @@ from app.schemas.manuscripts import ManuscriptProcessResponse, ManuscriptProcess
     TranslationPlan, SummaryRequest, ManuscriptCorrectionResponse, ManuscriptCorrectionPlan
 from services.classification import Classification, classify_page
 from services.pipeline import Task, Pipeline
-from services.llm import PageImage
+from services.llm import PageImage, QuotaUsedUp
 from services.summarization import Page, Summary, summarize_page
 
 router = APIRouter(prefix="/process-manuscripts", tags=["manuscripts"])
@@ -151,7 +151,17 @@ def translate_manuscript(translation_plan: TranslationPlan) -> ManuscriptTransla
     if plan not in pipeline.actions:
         raise HTTPException(status_code=400, detail=f"Unknown step: {plan}")
 
-    result = pipeline.run()
+    try:
+        result = pipeline.run()
+    except QuotaUsedUp:
+        # Gemini's free tier allows only a few translations per day
+        return ManuscriptTranslationResponse(
+            manuscript_id=translation_plan.manuscript_id,
+            translated_lines=[],
+            success=False,
+            message="The free translation limit for today is used up. "
+            "Try again tomorrow, or choose Sentences or Lines in the menu.",
+        )
 
     return ManuscriptTranslationResponse(
         manuscript_id=translation_plan.manuscript_id,
