@@ -1,6 +1,7 @@
 """Ask a language model a question and get the answer in a fixed format.
 
-Used by the classifier (services/classification.py: question + page image) and the
+Used by the classifier (services/classification.py: question + page image), the full
+translation (services/translation.py, Gemini only) and the
 summarizer (services/summarization.py: transcription, translation and page image; a second
 call checks the summary).
 The answer must fit a pydantic model, e.g. Classification: every field is a string,

@@ -3,7 +3,8 @@
 Kraken gives each character a number between 0 and 1 ("char_confidences").
 The number says how sure Kraken was about that character.
 A character is uncertain when its number is below 0.5 (the setting
-uncertain_threshold in config.py).
+uncertain_threshold in config.py). For suggestions a stricter 0.3 is used
+(suggestion_threshold).
 A word is uncertain when at least one of its characters is uncertain.
 
 We do not use one number for the whole line. An average hides a badly read word
@@ -17,8 +18,13 @@ from app.config import settings
 WORD = re.compile(r"\S+")  # a word is a group of characters between spaces
 
 
-def uncertain_words(line: dict) -> list[dict] | None:
+def uncertain_words(
+    line: dict, threshold: float = settings.uncertain_threshold
+) -> list[dict] | None:
     """Returns the uncertain words of one line.
+
+    A word is uncertain when one of its characters is below threshold:
+    0.5 for the yellow words, 0.3 for the words that get a suggestion.
 
     Each word is {"start", "end", "confidence"}:
     - start and end say where the word is in the text of the line
@@ -39,7 +45,7 @@ def uncertain_words(line: dict) -> list[dict] | None:
     words = []
     for word in WORD.finditer(text):
         lowest = min(confidences[word.start() : word.end()])
-        if lowest < settings.uncertain_threshold:
+        if lowest < threshold:
             words.append(
                 {"start": word.start(), "end": word.end(), "confidence": lowest}
             )

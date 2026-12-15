@@ -67,8 +67,9 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   // The line selected in the list; its outline is highlighted on the scan
   const [selectedN, setSelectedN] = useState<number | null>(null);
   const [focusedWord, setFocusedWord] = useState<WordRef | null>(null);
-  // "Highlight uncertain words": uncertain words tinted, uncertain lines coloured on the scan
-  const [highlightUncertain, setHighlightUncertain] = useState(false);
+  // "Highlight uncertain words": uncertain words tinted, uncertain lines coloured on the scan.
+  // On by default, so users see the uncertain words right after transcribing.
+  const [highlightUncertain, setHighlightUncertain] = useState(true);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
   // The panels side by side and their widths; image and transcription by default
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("transcription");
@@ -249,6 +250,9 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
     setCorrectError(null);
     setNoCorrectionsFound(false);
     setActiveTab("transcription");
+    // Suggestions are only made for very uncertain words (below 30%), which are
+    // always among the highlighted ones, so turn the highlighting on
+    setHighlightUncertain(true);
     try {
       const result = await correctTranscription(entry.id, lines);
       if (request !== correctionRequestRef.current) return;

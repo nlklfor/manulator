@@ -42,6 +42,7 @@ class TranslationPlan(BaseModel):
 
 
 class SummaryRequest(BaseModel):
+    plan: str = "Summarize"
     # The translated page as one text, e.g. the translated lines joined in order
     text: str = Field(min_length=1, max_length=50_000)
     # Optional, they make the summary more accurate (see services/summarization.py):

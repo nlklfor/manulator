@@ -4,10 +4,14 @@ import numpy as np
 import torch
 from transformers import AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer, AutoModelForTokenClassification
 
+from app.config import settings
 from services.hf_models import local_model
+from services.llm import get_model
 
 DEFAULT_MODEL = "RomanoAISPEC/helsinki_mul_en_large_linear_v0"
 QWEN_INSTRUCT = "Qwen/Qwen2.5-1.5B-Instruct"
+# Translates the whole text when GEMINI_API_KEY is set in ml/.env (free tier)
+GEMINI = "gemini:gemini-3.5-flash"
 GOOGLE_GEMMA3 = "google/gemma-3-27b-it"
 DEFAULT_LANGUAGE = "English"
 SENTENCE_SEGMENTER = "RomanoAISPEC/xlmr-latin-sentence-segmenter-la-en_v2"
@@ -107,24 +111,32 @@ def split_into_sentences(text: str, model, tokenizer, window = 250, stride = 150
     return sentences
 
 
-# Translates a whole text with an instruction-tuned LLM
-def translate_full_text(
-    text: str, model, tokenizer, target_language: str, max_new_tokens: int = 2048
-) -> str:
-
-    if not target_language:
-        language_instruction = DEFAULT_LANGUAGE
-    else:
-        language_instruction = target_language
+# The instruction for the LLM, used for Gemini and Qwen
+def translation_prompt(target_language: str | None) -> str:
+    language_instruction = target_language or DEFAULT_LANGUAGE
     # In future the user might be able to define the prompt instruction, e.g. "Translate into English, but keep the Latin names of people and places."
-    translation_prompt = (
+    return (
         f"You are an expert in medieval Latin. Translate the user's text into {language_instruction} "
         "faithfully and completely. Do not add, omit or explain anything. "
         "If a word is unreadable or unclear, write [?]. "
         "Answer only with the translation."
     )
+
+
+# Translates a whole text with Gemini (free tier).
+# Raises QuotaUsedUp when the free requests for today are used up
+def translate_with_gemini(text: str, target_language: str | None) -> str:
+    ask, _ = get_model(GEMINI)
+    return ask(f"{translation_prompt(target_language)}\n\nText:\n{text}").strip()
+
+
+# Translates a whole text with an instruction-tuned LLM
+def translate_full_text(
+    text: str, model, tokenizer, target_language: str, max_new_tokens: int = 2048
+) -> str:
+
     messages = [
-        {"role": "system", "content": translation_prompt},
+        {"role": "system", "content": translation_prompt(target_language)},
         {"role": "user", "content": text},
     ]
     # Build the prompt in the chat format the model was trained on
@@ -175,7 +187,9 @@ def run_translation(data: dict, options: dict | None = None) -> list[dict]:
     Args:
         data: A dictionary containing the lines to be translated.
         options: A dictionary containing options for the translation.
-            "model" selects the model, QWEN_INSTRUCT by default.
+            "type": "full", "sentences" or "lines".
+            "target_language": the language to translate into, English by default.
+            "full" uses Gemini when GEMINI_API_KEY is set, otherwise Qwen.
 
     Returns:
         A list of translated lines. With the LLM the whole text is translated
@@ -213,11 +227,16 @@ def run_translation(data: dict, options: dict | None = None) -> list[dict]:
         return translated_sentences
 
     # Default case translation type = full or none, the whole text is translated at once with a LLM
+    target_language = options.get("target_language")
+
+    # Gemini if there is a key, because the local Qwen model often repeats itself or refuses
+    if settings.gemini_api_key:
+        return [{"index": 0, "text": translate_with_gemini(full_text, target_language)}]
+
     model_name = QWEN_INSTRUCT
 
     # Default: the LLM translates the whole text, so sentences across lines stay intact
     model, tokenizer = load_causal_lm(model_name)
-    target_language = options.get("target_language")
     return [
         {
             "index": 0,
