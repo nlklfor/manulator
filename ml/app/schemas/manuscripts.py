@@ -38,7 +38,7 @@ class TranslationPlan(BaseModel):
     manuscript_id: str
     plan: str = "Translate"
     target_language: str = "English"
-    type: str = "full"
+    type: str = "sentences"
 
 
 class SummaryRequest(BaseModel):

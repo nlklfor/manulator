@@ -11,8 +11,8 @@ const TRANSLATE_ENDPOINT = "/api/translate-manuscripts";
 export type TranslationType = "full" | "sentences" | "lines";
 
 export const TRANSLATION_TYPES: { id: TranslationType; label: string }[] = [
+  { id: "sentences", label: "Sentence by sentence" }, // the default
   { id: "full", label: "Whole text" },
-  { id: "sentences", label: "Sentence by sentence" },
   { id: "lines", label: "Line by line" },
 ];
 
@@ -23,7 +23,7 @@ export interface TranslationPlan {
   type: TranslationType;
 }
 
-export function translationPlan(type: TranslationType = "full"): TranslationPlan {
+export function translationPlan(type: TranslationType = "sentences"): TranslationPlan {
   return { plan: "Translate", target_language: "English", type };
 }
 

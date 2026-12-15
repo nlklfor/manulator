@@ -64,7 +64,7 @@ class ManuscriptCorrectionPlan(BaseModel):
 class TranslationPlan(BaseModel):
     plan: str = "Translate"
     target_language: str = "English"
-    type: str = "full"
+    type: str = "sentences"
 
 
 class ManuscriptTranslationResponse(BaseModel):

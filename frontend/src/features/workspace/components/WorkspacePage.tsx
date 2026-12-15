@@ -83,7 +83,7 @@ export function WorkspacePage({ manuscriptId }: WorkspacePageProps) {
   const savedTranslation = entry?.translation;
   const translation = savedTranslation ? fromSavedTranslation(savedTranslation) : null;
   const summary = entry?.summary ?? null;
-  const [translationType, setTranslationType] = useState<TranslationType>("full");
+  const [translationType, setTranslationType] = useState<TranslationType>("sentences");
   const [isTranslating, setIsTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [isTranslationOutdated, setIsTranslationOutdated] = useState(false);
