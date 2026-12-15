@@ -61,6 +61,7 @@ Every variable is explained in the example file.
 cp frontend/.env.example frontend/.env.local
 cp backend/.env.example backend/.env
 cp ml/.env.example ml/.env
+cp .env.example .env
 ```
 
 ```powershell
@@ -68,6 +69,7 @@ cp ml/.env.example ml/.env
 Copy-Item frontend/.env.example frontend/.env.local
 Copy-Item backend/.env.example backend/.env
 Copy-Item ml/.env.example ml/.env
+Copy-Item .env.example .env
 ```
 
 **Where the values come from:**
@@ -76,6 +78,10 @@ Copy-Item ml/.env.example ml/.env
 - **Your own Supabase project:** create a free project at [supabase.com](https://supabase.com) and
   follow [docs/database.md](docs/database.md) (run the setup SQL, create the `uploads` and `avatars`
   storage buckets). The keys are in the Supabase Dashboard under Project Settings.
+
+The `.env` next to `docker-compose.yml` sets where the app is opened (`FRONTEND_URL`) and where the
+browser reaches the backend (`BACKEND_URL`). The defaults work at `localhost`; to open the app from
+other computers or in production, set both to this computer's address or domain.
 
 Never commit the `.env` files; they are git-ignored.
 

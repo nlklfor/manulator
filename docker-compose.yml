@@ -6,6 +6,10 @@ services:
     environment:
       # Inside Docker the ML service is reached by its service name, not 127.0.0.1
       ML_SERVICE_URL: http://ml:8001
+      # Where people open the app (FRONTEND_URL in the .env next to this file): used in email
+      # and share links, and the backend only accepts requests from pages at that address
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CORS_ORIGINS: '["http://localhost:3000", "${FRONTEND_URL:-http://localhost:3000}"]'
     volumes:
       - ./backend:/app # share the code, so changes reload without rebuilding
     healthcheck:
@@ -20,9 +24,11 @@ services:
     build: ./ml # use ml/Dockerfile
     ports:
       - "8001:8001" # local port : container port
+    environment:
+      # Print to the terminal at once, not when Python's buffer is full
+      PYTHONUNBUFFERED: "1"
     volumes:
       - ./ml:/app # share the code, so changes reload without rebuilding
-      - /app/.venv # but keep the container's own installed packages
     healthcheck:
       # Healthy if /health answers
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
@@ -36,8 +42,11 @@ services:
     ports:
       - "3000:3000" # local port : container port, without this the browser cannot reach it
     environment:
-      # The browser calls the backend through the local port
-      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+      # The browser calls the backend at this address (BACKEND_URL in the .env next to this file),
+      # so it must be reachable from the computer that opens the app, not only from this one
+      NEXT_PUBLIC_API_BASE_URL: ${BACKEND_URL:-http://localhost:8000}
+      # Where people open the app: the dev server serves its scripts to pages at this address
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       # Makes file watching work on Windows
       WATCHPACK_POLLING: "true"
     volumes:

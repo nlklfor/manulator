@@ -32,6 +32,7 @@ Roman dates, garbled lines, a translation that disagrees with the transcription,
 prayer book page.
 """
 
+import time
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -133,31 +134,59 @@ def summarize_page(page: Page) -> Summary:
     image = page_image(page.image)
     sources = describe_sources(page, has_image=image is not None)
     writer_prompt = WRITER_PROMPT.format(sources=sources)
+    started = time.monotonic()
+    log(f"Start: writer {settings.classifier_model}, checker "
+        f"{settings.summary_checker_model or settings.classifier_model}, "
+        f"{'with' if image else 'without'} image, {len(page.transcription)} characters of "
+        f"transcription, {len(page.translation)} of translation, "
+        f"at most {settings.summary_review_rounds} correction(s)")
 
+    log("1. Writing the summary ...")
+    step = time.monotonic()
     summary = clean(ask(writer_prompt + ANSWER_ONLY, image=image))
+    log(f"   done in {time.monotonic() - step:.1f}s, {len(summary.split())} words:\n{indent(summary)}")
     if not summary:
         raise RuntimeError("The model gave an empty summary")
     if settings.summary_review_rounds <= 0:
+        log(f"Done in {time.monotonic() - started:.1f}s (no check, SUMMARY_REVIEW_ROUNDS=0)")
         return Summary(summary=summary)
 
     for correction in range(settings.summary_review_rounds + 1):
+        log(f"{2 + 2 * correction}. Checking the summary ...")
+        step = time.monotonic()
         try:
             review = check(CHECKER_PROMPT.format(sources=sources, summary=summary), Review, image)
         except Exception as error:  # the summary is still useful without the check
-            print(f"Summary check failed, keeping the summary: {error}")
+            log(f"   check failed after {time.monotonic() - step:.1f}s, keeping the summary: {error}")
             break
         problems = review.problems.strip()
         if review.verdict == "approved" or problems.lower() in ("", "unknown", "none"):
-            print(f"Summary approved after {correction} correction(s)")
+            log(f"   approved in {time.monotonic() - step:.1f}s, after {correction} correction(s)")
             break
-        print(f"Summary check found problems (after {correction} correction(s)):\n{problems}")
+        log(f"   needs changes ({time.monotonic() - step:.1f}s):\n{indent(problems)}")
         if correction == settings.summary_review_rounds:
+            log("   no corrections left, keeping the last summary")
             break  # no corrections left: keep the last one
+        log(f"{3 + 2 * correction}. Correcting the summary ...")
+        step = time.monotonic()
         revised = clean(ask(writer_prompt + REVISION_PROMPT.format(summary=summary, problems=problems)
                             + ANSWER_ONLY, image=image))
         if revised:
             summary = revised
+            log(f"   done in {time.monotonic() - step:.1f}s, {len(summary.split())} words:\n{indent(summary)}")
+        else:
+            log(f"   empty answer after {time.monotonic() - step:.1f}s, keeping the earlier summary")
+    log(f"Done in {time.monotonic() - started:.1f}s")
     return Summary(summary=summary)
+
+
+def log(message: str) -> None:
+    """One step of the summary in the terminal (docker compose logs ml), shown at once."""
+    print(f"[summary] {message}", flush=True)
+
+
+def indent(text: str) -> str:
+    return "\n".join("   | " + line for line in text.splitlines())
 
 def run_summarization(data, option: dict = None) -> Summary:
     return summarize_page(data["page"])
@@ -187,7 +216,7 @@ def page_image(image: PageImage | None) -> PageImage | None:
     try:
         return PageImage(to_jpeg(image.data, MAX_IMAGE_SIDE), "image/jpeg")
     except (UnidentifiedImageError, OSError) as error:
-        print(f"Summarizing without the image, it could not be read: {error}")
+        log(f"Summarizing without the image, it could not be read: {error}")
         return None
 
 

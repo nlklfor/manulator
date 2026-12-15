@@ -13,7 +13,8 @@ WORKDIR /app
 
 
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev
+RUN --mount=type=cache,target=/root/.cache/uv \
+    UV_LINK_MODE=copy uv sync --locked --no-dev
 
 COPY . .
 
