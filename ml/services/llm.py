@@ -179,9 +179,10 @@ used_up_gemini_keys: set[tuple[str, str]] = set()
 # Short for the app, so the user is not kept waiting; the benchmark (eval/llm_benchmark) waits
 # longer instead of failing.
 MAX_RATE_LIMIT_WAIT = 15
-# Seconds to wait for a Gemini answer. The benchmark allows more: Gemma 4 31B with a page image
-# can take longer than a minute.
-GEMINI_TIMEOUT = 60
+# Seconds to wait for a Gemini answer. Gemini 3.6 Flash with a page image and a long text
+# sometimes takes more than a minute (a summary failed at 60 s), and Gemma 4 31B too.
+# The backend waits up to 600 s for a whole summary (up to 6 calls).
+GEMINI_TIMEOUT = 120
 LOCAL_SERVER_TIMEOUT = 300  # seconds; local models (Ollama) can be slow
 
 

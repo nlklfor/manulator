@@ -70,6 +70,7 @@ def summarize_manuscript(request: SummaryRequest):
     try:
         result = pipeline.run()
     except Exception as error:
+        print(f"[summary] Failed: {error}", flush=True)
         raise HTTPException(status_code=502, detail=f"Summarization failed: {error}") from error
 
     summary = result.get(request.plan)
