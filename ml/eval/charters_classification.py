@@ -10,16 +10,20 @@ How to run (see eval/README.md for more):
 """
 
 import argparse
+import hashlib
+import json
 import re
 from pathlib import Path
 
 from eval.clamm_classification import centuries_in, century_of
 from app.config import settings
-from services.classification import get_classifier
+from services.classification import PROMPT, Classification, get_classifier
 from services.llm import QuotaUsedUp
 
 
 PAGES_FOLDER = Path(__file__).resolve().parent.parent / "test_pages" / "charters"
+# Every answer is saved here, so reruns are free (as in clamm_classification.py)
+ANSWERS_FILE = Path(__file__).resolve().parent.parent / "results" / "charters_predictions.jsonl"
 
 
 def read_true_answers():
@@ -35,6 +39,15 @@ def main():
     parser.add_argument("--effort", help="how hard the model thinks, e.g. low or high (Claude default: low)")
     args = parser.parse_args()
     classify, model_name = get_classifier(args.model, args.effort)
+    # Saved answers are only reused for the same model and the same prompt
+    run_name = f"{model_name}/{hashlib.sha256(PROMPT.encode()).hexdigest()[:8]}"
+    saved = {}
+    if ANSWERS_FILE.exists():
+        for line in ANSWERS_FILE.read_text().splitlines():
+            answer = json.loads(line)
+            if answer["run"] == run_name:
+                saved[answer["file"]] = answer["prediction"]
+    ANSWERS_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     pages = read_true_answers()
     score = {"century": 0, "language": 0, "document_type": 0}
@@ -44,7 +57,13 @@ def main():
         start = f"{file:<13}{year:<6}{place:<11}|"
         image = (PAGES_FOLDER / f"{file}.jpg").read_bytes()  # sent unchanged, like a user upload
         try:
-            answer = classify(image, "image/jpeg")
+            if file in saved:
+                answer = Classification(**saved[file])
+            else:
+                answer = classify(image, "image/jpeg")
+                with open(ANSWERS_FILE, "a") as answers_file:
+                    answers_file.write(json.dumps({"run": run_name, "file": file, "year": int(year), "place": place,
+                                                   "prediction": answer.model_dump()}, ensure_ascii=False) + "\n")
         except QuotaUsedUp as error:  # no point asking about the other pages
             print(start, f"STOPPED: {error}"[:150], flush=True)
             break

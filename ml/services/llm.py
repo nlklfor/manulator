@@ -13,6 +13,9 @@ The models, chosen by name:
   local:Qwen/Qwen3.5-4B     a free model that runs inside the ML service, like the translation models
                             (any vision-language model on Hugging Face). Downloaded into ml/models the
                             first time; uses the GPU if there is room, else the CPU. See services/local_llm.py
+  ollama:<model>            open models run by Ollama on your own machine (e.g. ollama:qwen2.5vl:7b),
+                            at OLLAMA_URL in ml/.env. ollama:<model>@<effort> sets how much a thinking
+                            model thinks, e.g. ollama:qwen3.5:9b@none (no thinking) or @low
 
 The app uses the model set in ml/.env (CLASSIFIER_MODEL, default claude-haiku-5-5).
 The tests in ml/eval/ can try any of them with --model.
@@ -20,6 +23,7 @@ The tests in ml/eval/ can try any of them with --model.
 
 import base64
 import json
+import re
 import time
 import typing
 import urllib.error
@@ -74,7 +78,8 @@ def read_answer(text: str, answer_type: type[BaseModel]):
     """Read the JSON in the answer and fix small mistakes, so one odd value does not lose the page."""
     start, end = text.find("{"), text.rfind("}")
     try:
-        data = json.loads(text[start:end + 1]) if start >= 0 else {}
+        # strict=False: some models put line breaks inside a string
+        data = json.loads(text[start:end + 1], strict=False) if start >= 0 else {}
     except json.JSONDecodeError:
         data = {}
     if not data:
@@ -120,11 +125,22 @@ def get_model(choice: str, effort: str | None = None) -> tuple[Ask, str]:
         if not settings.gemini_api_key:
             raise ValueError("Put GEMINI_API_KEY=... in ml/.env to use Gemini")
         model = choice.split(":", 1)[1]
-        effort = effort or (None if model.startswith("gemini-2") else "low")  # Gemini 2 has no thinking levels
+        # Gemini 2 and Gemma (open models, also served by the Gemini API) have no thinking levels
+        effort = effort or (None if model.startswith(("gemini-2", "gemma")) else "low")
         return (lambda prompt, answer_type=None, image=None:
                 ask_gemini(prompt, answer_type, image, model, effort)), f"{choice}/{effort or 'default'}"
+    if choice.startswith("ollama:"):
+        model = choice.split(":", 1)[1]
+        # effort: how long a thinking model thinks (e.g. low for gpt-oss); None = the model's default.
+        # "@effort" in the name sets it for this model only (e.g. ollama:qwen3.5:9b@none)
+        model, _, own_effort = model.partition("@")
+        effort = own_effort or effort
+        return (lambda prompt, answer_type=None, image=None: ask_openai_compatible(
+            prompt, answer_type, image, model, settings.ollama_url.rstrip("/") + "/v1", None, effort)), \
+            f"{choice}/t0" + (f"/{effort}" if effort and not own_effort else "")  # the name as given, for the tests
     raise ValueError(f"Unknown model '{choice}'. Use a Claude model (e.g. claude-haiku-5-5), "
-                     "gemini:<name> (e.g. gemini:gemini-3.5-flash) or local:<Hugging Face model> (e.g. local:Qwen/Qwen3.5-4B)")
+                     "gemini:<name> (e.g. gemini:gemini-3.5-flash), local:<Hugging Face model> (e.g. local:Qwen/Qwen3.5-4B) "
+                     "or ollama:<model>")
 
 
 def to_base64(data: bytes) -> str:
@@ -155,6 +171,29 @@ def ask_claude(prompt: str, answer_type: type[BaseModel] | None, image: PageImag
     return response.parsed_output
 
 
+# Gemini keys whose daily quota is used up, with the model: (key, model). The free tier counts
+# requests per day for each model and key, so another key (or model) can go on.
+used_up_gemini_keys: set[tuple[str, str]] = set()
+# Longest wait after "too many requests per minute", in seconds (Gemini, Ollama).
+# Short for the app, so the user is not kept waiting; the benchmark (eval/llm_benchmark) waits
+# longer instead of failing.
+MAX_RATE_LIMIT_WAIT = 15
+# Seconds to wait for a Gemini answer. The benchmark allows more: Gemma 4 31B with a page image
+# can take longer than a minute.
+GEMINI_TIMEOUT = 60
+LOCAL_SERVER_TIMEOUT = 300  # seconds; local models (Ollama) can be slow
+
+
+def gemini_key(model: str) -> str:
+    """The first key in GEMINI_API_KEY (one key, or several separated by commas) with quota left for model."""
+    keys = [key.strip() for key in (settings.gemini_api_key or "").split(",") if key.strip()]
+    for key in keys:
+        if (key, model) not in used_up_gemini_keys:
+            return key
+    raise QuotaUsedUp(f"The daily Gemini quota for {model} is used up on all {len(keys)} key(s) in GEMINI_API_KEY. "
+                      "Add another key (several keys: separated by commas) or try again tomorrow.")
+
+
 def ask_gemini(prompt: str, answer_type: type[BaseModel] | None, image: PageImage | None, model: str,
                effort: str | None = None):
     """Ask a Google Gemini model. effort ("low", "high"...) sets how much it thinks; Gemini 3 and newer only."""
@@ -163,7 +202,8 @@ def ask_gemini(prompt: str, answer_type: type[BaseModel] | None, image: PageImag
         # JSON asked in the prompt, not forced with Gemini's responseSchema: forced, a page took
         # ~25 s instead of ~2 s and sometimes ran past the time limit. read_answer() checks it.
         prompt += "\n\n" + json_instructions(answer_type)
-        config = {"responseMimeType": "application/json"}
+        if not model.startswith("gemma"):  # the API has no JSON mode for Gemma; read_answer() finds the JSON
+            config = {"responseMimeType": "application/json"}
     if effort:
         config["thinkingConfig"] = {"thinkingLevel": effort}
     parts = [{"text": prompt}]
@@ -171,26 +211,81 @@ def ask_gemini(prompt: str, answer_type: type[BaseModel] | None, image: PageImag
         parts.insert(0, {"inline_data": {"mime_type": image.media_type, "data": to_base64(image.data)}})
     body = {"contents": [{"parts": parts}], "generationConfig": config}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    request = urllib.request.Request(url, json.dumps(body).encode(),
-                                     {"Content-Type": "application/json", "x-goog-api-key": settings.gemini_api_key})
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                reply = json.load(response)
-            break
-        except urllib.error.HTTPError as error:
-            message = error.read()[:300].decode(errors="replace")
-            # 429 = too many requests or quota used up, 500/503 = busy: wait a little and try again,
-            # but at most ~30 s in total, so the user is not kept waiting
-            if error.code in (429, 500, 503) and attempt < 2:
-                time.sleep(min(int(error.headers.get("Retry-After") or 0) or 5 * (attempt + 1), 15))
-                continue
-            if error.code == 429:
-                raise QuotaUsedUp("Gemini quota used up (too many requests). Try again later, "
-                                  f"or check the plan of GEMINI_API_KEY. Gemini said: {message}") from None
-            raise RuntimeError(f"Gemini answered HTTP {error.code}: {message}") from None
+    reply = None
+    while reply is None:
+        key = gemini_key(model)
+        request = urllib.request.Request(url, json.dumps(body).encode(),
+                                         {"Content-Type": "application/json", "x-goog-api-key": key})
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(request, timeout=GEMINI_TIMEOUT) as response:
+                    reply = json.load(response)
+                break
+            except urllib.error.HTTPError as error:
+                message = error.read()[:2000].decode(errors="replace")
+                if error.code == 429 and "PerDay" in message:  # this key's daily quota for this model is used up
+                    used_up_gemini_keys.add((key, model))
+                    break  # try the next key, if there is one
+                # 429 = too many requests per minute, 500/503 = busy: wait a little and try again
+                # (the app waits at most ~15 s each time, so the user is not kept waiting)
+                if error.code in (429, 500, 503) and attempt < 3:
+                    asked = re.search(r'"retryDelay":\s*"(\d+)', message)
+                    wait = int(error.headers.get("Retry-After") or 0) or (int(asked[1]) + 1 if asked else 5 * (attempt + 1))
+                    time.sleep(min(wait, MAX_RATE_LIMIT_WAIT))
+                    continue
+                if error.code == 429:
+                    raise QuotaUsedUp("Gemini quota used up (too many requests). Try again later, "
+                                      f"or check the plan of GEMINI_API_KEY. Gemini said: {message[:300]}") from None
+                raise RuntimeError(f"Gemini answered HTTP {error.code}: {message[:300]}") from None
     candidates = reply.get("candidates") or [{}]
     if "content" not in candidates[0]:  # Gemini sometimes blocks an answer, e.g. for "safety"
         raise RuntimeError(f"Gemini gave no answer: {candidates[0].get('finishReason') or reply.get('promptFeedback')}")
     text = "".join(part.get("text", "") for part in candidates[0]["content"]["parts"] if not part.get("thought"))
+    return read_answer(text, answer_type) if answer_type else text
+
+
+def ask_openai_compatible(prompt: str, answer_type: type[BaseModel] | None, image: PageImage | None, model: str,
+                          base_url: str, api_key: str | None, effort: str | None = None):
+    """Ask a model through the OpenAI chat format, which Ollama offers (and other servers, e.g. llama.cpp).
+
+    temperature 0: the most likely answer, so a rerun gives (nearly) the same result.
+    """
+    if answer_type:
+        prompt += "\n\n" + json_instructions(answer_type)
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    if image:
+        content.insert(0, {"type": "image_url", "image_url": {
+            "url": f"data:{image.media_type};base64,{to_base64(image.data)}"}})
+    body = {"model": model, "temperature": 0, "messages": [{"role": "user", "content": content}]}
+    if effort:
+        body["reasoning_effort"] = effort
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    request = urllib.request.Request(f"{base_url}/chat/completions", json.dumps(body).encode(), headers)
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=LOCAL_SERVER_TIMEOUT) as response:
+                reply = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            message = error.read()[:300].decode(errors="replace")
+            if error.code == 400 and "does not support thinking" in message and "reasoning_effort" in body:
+                # A model without thinking (e.g. phi4) among thinking ones: ask it without the effort
+                del body["reasoning_effort"]
+                request = urllib.request.Request(f"{base_url}/chat/completions", json.dumps(body).encode(), headers)
+                continue
+            if error.code in (429, 500, 502, 503) and attempt < 3:
+                wait = int(error.headers.get("Retry-After") or 0) or 10 * (attempt + 1)
+                time.sleep(min(wait, MAX_RATE_LIMIT_WAIT))
+                continue
+            if error.code == 429:
+                raise QuotaUsedUp(f"{model}: quota used up (too many requests). Said: {message}") from None
+            raise RuntimeError(f"{model} answered HTTP {error.code}: {message}") from None
+    if reply.get("error"):  # some servers report errors inside a 200 answer
+        raise RuntimeError(f"{model} gave an error: {str(reply['error'])[:300]}")
+    text = (reply.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)  # thinking models (e.g. Qwen3)
+    if not text.strip():
+        raise RuntimeError(f"{model} gave an empty answer")
     return read_answer(text, answer_type) if answer_type else text

@@ -1,5 +1,7 @@
 # Testing the page classifier
 
+> To compare several free LLMs on classification **and** summaries with one method (confidence intervals, significance tests, unbiased LLM judges, human validation), use [llm_benchmark/](llm_benchmark/README.md).
+
 Measures how often the classifier ([services/classification.py](../services/classification.py)) guesses a page's script and century correctly, on pages where experts know the answer.
 
 - `clamm_classification.py`: script and century on 240 expert-labelled images from CLaMM 2017 (20 per script)

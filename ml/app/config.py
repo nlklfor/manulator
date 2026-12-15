@@ -47,4 +47,8 @@ class Settings(BaseSettings):
     # Google Gemini API key, needed for Gemini models
     gemini_api_key: str | None = None
 
+    # Where Ollama runs, for ollama:<model>. From inside Docker on Linux the host is usually
+    # http://172.17.0.1:11434 (Ollama must listen on it: OLLAMA_HOST=0.0.0.0)
+    ollama_url: str = "http://localhost:11434"
+
 settings = Settings()

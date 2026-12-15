@@ -175,6 +175,9 @@ def main():
     parser.add_argument("--batch", type=int, default=0,
                         help="0 = the usual images; 1, 2, ... = new images, never used in an earlier batch")
     parser.add_argument("--workers", type=int, default=8, help="how many images to send to the model at once")
+    parser.add_argument("--first", type=int, default=0,
+                        help="only the first N picked images per script: a smaller test with the same images, "
+                             "e.g. for a small daily quota (default: all)")
     args = parser.parse_args()
 
     classify, model_name = get_classifier(args.model, args.effort)
@@ -219,6 +222,9 @@ def main():
             how_many = min(args.per_class, len(images_by_script[script]))
             sample += randomness.sample(images_by_script[script], how_many)
         used_before |= {image["file"] for image in sample}
+    if args.first:  # the picks are random, so the first N of each script are a random subset of them
+        sample = [image for script in SCRIPTS
+                  for image in [image for image in sample if image["script"] == script][:args.first]]
 
     # Step 3: reuse answers saved by an earlier run, ask the model only about the rest
     saved = {}

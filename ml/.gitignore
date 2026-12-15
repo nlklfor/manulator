@@ -4,6 +4,7 @@
 data/
 models/
 results/
+eval/
 
 # Personal experiments: each person's own space
 sandbox/
@@ -18,3 +19,5 @@ output/
 
 # Test page images: download them as described in each folder's README
 test_pages/**/*.jpg
+test_set/
+tests/
